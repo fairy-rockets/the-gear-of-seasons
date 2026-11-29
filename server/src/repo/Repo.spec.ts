@@ -51,7 +51,7 @@ const kVisibilityAware: { [name: string]: (repo: Repo, v: MomentVisibility) => P
   findMoment: (repo, v) => repo.findMoment(dayjs(), v),
   findPreviousMomentSummary: (repo, v) => repo.findPreviousMomentSummary(dayjs(), v),
   findNextMomentSummary: (repo, v) => repo.findNextMomentSummary(dayjs(), v),
-  findMomentSummariesByRandom: (repo, v) => repo.findMomentSummariesByRandom(10, v),
+  findMomentSummariesWithIcons: (repo, v) => repo.findMomentSummariesWithIcons(v),
   findAllMomentSummaries: (repo, v) => repo.findAllMomentSummaries(v),
   findAllMoments: (repo, v) => repo.findAllMoments(v),
 };
@@ -107,6 +107,11 @@ describe("Repo の moment の可視性", () => {
   beforeEach(() => {
     repo = new Repo();
     calls = stubPool(repo, [kRow]);
+  });
+
+  it("歯車の候補はアイコンのある moment だけを引く", async () => {
+    await repo.findMomentSummariesWithIcons('published');
+    assert.match(calls[0].q, /"icon_id" is not null/);
   });
 
   for (const [name, call] of Object.entries(kVisibilityAware)) {

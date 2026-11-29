@@ -485,8 +485,8 @@ class Shelf {
     return await this.repo.findMoment(timestamp, visibility);
   }
 
-  async findMomentSummariesByRandom(size: number, visibility: MomentVisibility): Promise<MomentSummary[]> {
-    return await this.repo.findMomentSummariesByRandom(size, visibility);
+  async findMomentSummariesWithIcons(visibility: MomentVisibility): Promise<MomentSummary[]> {
+    return await this.repo.findMomentSummariesWithIcons(visibility);
   }
 
   async findAllMomentSummaries(visibility: MomentVisibility): Promise<MomentSummary[]> {

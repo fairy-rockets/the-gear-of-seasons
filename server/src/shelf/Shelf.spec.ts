@@ -18,7 +18,7 @@ const kVisibilityAware: { [name: string]: (shelf: Shelf, v: MomentVisibility) =>
   findMoment: (shelf, v) => shelf.findMoment(dayjs(), v),
   findPreviousMomentSummary: (shelf, v) => shelf.findPreviousMomentSummary(dayjs(), v),
   findNextMomentSummary: (shelf, v) => shelf.findNextMomentSummary(dayjs(), v),
-  findMomentSummariesByRandom: (shelf, v) => shelf.findMomentSummariesByRandom(10, v),
+  findMomentSummariesWithIcons: (shelf, v) => shelf.findMomentSummariesWithIcons(v),
   findAllMomentSummaries: (shelf, v) => shelf.findAllMomentSummaries(v),
   findMomentListItems: (shelf, v) => shelf.findMomentListItems(v),
 };

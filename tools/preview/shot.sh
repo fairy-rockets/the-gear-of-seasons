@@ -31,7 +31,7 @@ OUTDIR="$(cd "$(dirname "$OUT")" && pwd)"
 OUTNAME="$(basename "$OUT")"
 
 # --network host はホストに publish されたプレビューのポートへ届かせるため。
-# --virtual-time-budget はテクスチャ(最大 300 枚)の読み込みを待つぶん長めにとる。
+# --virtual-time-budget はテクスチャの読み込みと描画を待つぶん長めにとる。
 docker run --rm --network host -v "${OUTDIR}:/out" "$IMAGE" \
   chromium --headless --no-sandbox --disable-dev-shm-usage \
     --enable-unsafe-swiftshader --hide-scrollbars \

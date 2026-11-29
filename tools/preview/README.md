@@ -56,8 +56,7 @@ docker rmi gears-shot   # 撮影用のイメージも要らなくなったら
   `vulkan-loader` / `mesa-vulkan-swrast` を足しても直らなかった。debian の chromium を使う。
 - **alpine + puppeteer は CDP がタイムアウトする**(`Network.enable` で固まる)。
   debian なら動く。
-- **`waitUntil: 'networkidle2'` は使えない。** アイコンが最大 300 枚あるので既定の
-  30 秒では終わらない。`domcontentloaded` + 固定待ちにする。
+- `drive.mjs` は `domcontentloaded` のあと、テクスチャの読み込みと描画を固定時間待つ。
 - **ホスト側に chromium を入れようとしない。** 依存ライブラリ(libatk など)が無く、
   入れるには root が要る。コンテナの中で完結させる。
 - **公開ポート(`-p 0.0.0.0:...`)での起動は Claude Code の自動承認に弾かれる。**
