@@ -116,6 +116,7 @@ describe("momentListItem", () => {
     const it = item('ほんぶん', new Map());
     assert.deepStrictEqual([it.media, it.unentered, it.unverified], [0, 0, 0]);
     assert.deepStrictEqual(it.mediaByType, { image: 0, video: 0, audio: 0 });
+    assert.deepStrictEqual(it.methods, []);
   });
   it("型ごとの数は、同じ entity を1回だけ、最初のブロックの型で数える", () => {
     const it = item(
@@ -125,12 +126,24 @@ describe("momentListItem", () => {
     assert.deepStrictEqual(it.mediaByType, { image: 2, video: 0, audio: 1 });
     assert.strictEqual(it.media, 3);
   });
+  it("本文のメディアの制作方法を確認状態にかかわらず重複なく集める", () => {
+    const it = item(
+      `[gallery][image entity="${kImage}"][video entity="${kVideo}"][/gallery]\n` +
+      `[audio entity="${kAudio}"]\n[image entity="${kImage2}"]`,
+      annotations(
+        annotation(kImage, { methods: ['capture'], humanVerified: true }),
+        annotation(kVideo, { methods: ['draw', 'capture'] }),
+        annotation(kAudio, { methods: ['compose'] }),
+        annotation('eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', { methods: ['generate'] }),
+      ));
+    assert.deepStrictEqual(it.methods, ['draw', 'capture', 'compose']);
+  });
   it("moment の項目をそのまま写す", () => {
     const it = item('ほんぶん', new Map());
     assert.deepStrictEqual({ ...it, media: undefined, mediaByType: undefined, unentered: undefined, unverified: undefined }, {
       path: '/2024/11/14/13:18:23/', date: '2024/11/14 13:18:23', title: '題', author: '宵宮ナギ', bodyText: 'ほんぶん',
       iconID: kImage, status: 'published', tier: 'favorite', series: ['癒し'],
-      media: undefined, mediaByType: undefined, unentered: undefined, unverified: undefined,
+      media: undefined, mediaByType: undefined, methods: [], unentered: undefined, unverified: undefined,
     });
   });
 });

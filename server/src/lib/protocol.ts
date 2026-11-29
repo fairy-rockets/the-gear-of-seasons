@@ -115,6 +115,7 @@ export namespace Moment {
     // bodyText は検索に使う本文の文章（text ブロックと [link] の text）で、fml の記法は含まない。
     // media は本文の [image]・[video]・[audio] の entity の数（同じ entity は1回）。mediaByType はその型ごとの内訳で、
     // 型は entity が最初に出てくるブロックの型。
+    // methods は本文のメディアの注釈に入っている制作方法の集合。
     // unentered・unverified はそのうち annotationState が 'unentered'・'unverified' のものの数。
     export type Item = {
       path: string;
@@ -128,6 +129,7 @@ export namespace Moment {
       series: string[];
       media: number;
       mediaByType: Record<EntityType, number>;
+      methods: AnnotationMethod[];
       unentered: number;
       unverified: number;
     };
