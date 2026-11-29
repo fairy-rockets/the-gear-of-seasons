@@ -103,12 +103,25 @@ const kYouTubeEmbed = 'https://www.youtube-nocookie.com/embed/abcdefghijk?enable
 const kYouTubeBody = `<div class="moment-info"><h1 class="moment-title title">ゆーちゅーぶ</h1></div><hr>
 <iframe class="embed external youtube" src="${kYouTubeEmbed}" title="YouTube video player" data-entity="yt" data-type="video"></iframe>
 <hr><div class="moment-footer"><nav class="moment-footer-nav"><a class="moment-footer-gear" href="/">歯車にもどる</a></nav></div>`;
-const kFakeIframeAPI = `window.YT = { Player: function (iframe, options) {
-  const player = { iframe, events: options.events, time: 0, duration: 100,
-    getCurrentTime() { return this.time; }, getDuration() { return this.duration; } };
-  (window.fakePlayers = window.fakePlayers || []).push(player);
-} };
-setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIReady(), 0);`;
+// 本物と同じく、YT.ready を持ち、onYouTubeIframeAPIReady は 1 回だけ呼ぶ。2 本目の iframe_api は何もしない。
+const kFakeIframeAPI = `if (!(window.YT && window.YT.loading)) {
+  let loaded = false;
+  const waiting = [];
+  window.YT = { loading: 1,
+    ready(f) { loaded ? f() : waiting.push(f); },
+    Player: function (iframe, options) {
+      const player = { iframe, events: options.events, time: 0, duration: 100,
+        getCurrentTime() { return this.time; }, getDuration() { return this.duration; } };
+      (window.fakePlayers = window.fakePlayers || []).push(player);
+    } };
+  setTimeout(() => {
+    loaded = true;
+    waiting.splice(0).forEach(f => f());
+    window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIReady();
+  }, 0);
+}`;
+// ほかのコード(GA の拡張計測など)が先に iframe_api を読み込み、onYouTubeIframeAPIReady を自分のものにしたシェル。
+const kOtherYouTubeAPIUser = '<script src="https://www.youtube.com/iframe_api"></script><script>window.onYouTubeIframeAPIReady = () => {};</script>';
 // iframe_api を読み込んだ回数(ページごと)。
 const youTubeAPILoads = new Map();
 
@@ -122,7 +135,9 @@ const browser = await puppeteer.launch({ executablePath: '/usr/bin/chromium', he
 const outside = [];
 // failMoments: /moments/random を失敗させる。page.held に入れたパスは、応答を release() まで止める。
 // random: /moments/random の代わりに返す moment。touch: タッチの入力も受けられるようにする。
-async function openPage({ failMoments = false, noWebGL = false, random = kRandom, touch = false } = {}) {
+// youTubeAPI: 'abort' なら iframe_api を失敗させ、'preloaded' ならシェルで先に読み込んでおく。page.held に
+// 'iframe_api' を入れると、iframe_api の応答も release() まで止める。
+async function openPage({ failMoments = false, noWebGL = false, random = kRandom, touch = false, youTubeAPI = 'ok' } = {}) {
   const page = await browser.newPage();
   await page.setViewport({ width: 844, height: 600, hasTouch: touch });
   page.on('pageerror', error => { throw error; });
@@ -144,7 +159,15 @@ async function openPage({ failMoments = false, noWebGL = false, random = kRandom
     }
     if (url.href === 'https://www.youtube.com/iframe_api') {
       youTubeAPILoads.set(page, (youTubeAPILoads.get(page) ?? 0) + 1);
-      return request.respond({ contentType: 'application/javascript', body: kFakeIframeAPI });
+      if (youTubeAPI === 'abort') {
+        return request.abort();
+      }
+      const respondAPI = () => request.respond({ contentType: 'application/javascript', body: kFakeIframeAPI });
+      if (page.held.has('iframe_api')) {
+        page.held.set('iframe_api', respondAPI);
+        return;
+      }
+      return respondAPI();
     }
     if (url.href === kYouTubeEmbed) {
       return request.respond({ contentType: 'text/html', body: '<!doctype html><title>player</title>' });
@@ -174,7 +197,9 @@ async function openPage({ failMoments = false, noWebGL = false, random = kRandom
         return i === 2 ? request.respond({ status: 500, body: 'Internal Server Error' })
           : request.respond({ contentType: 'text/html', body: momentBody(i) });
       }
-      return request.respond({ contentType: 'text/html', body: shellFor(path) });
+      const shell = shellFor(path);
+      return request.respond({ contentType: 'text/html',
+        body: youTubeAPI === 'preloaded' ? shell.replace('</head>', `${kOtherYouTubeAPIUser}</head>`) : shell });
     };
     if (page.held.has(path)) {
       page.held.set(path, respond);
@@ -917,6 +942,43 @@ await settle(1300);
 await ytState(1, kEnded);
 assert.deepEqual((await ytEvents()).slice(ytSeen), [], '離れたページの YouTube は送らない');
 await yt.close();
+
+// 15f) ほかのコードが先に iframe_api を読み込み、onYouTubeIframeAPIReady を自分のものにしていても、
+// YT.ready で待つので動く。iframe_api はもう読み込まない。
+const preloaded = await openPage({ youTubeAPI: 'preloaded' });
+await preloaded.goto(`${kOrigin}${kYouTubeMoment}`, { waitUntil: 'domcontentloaded' });
+await waitPageViews(preloaded, 1);
+await preloaded.waitForFunction(() => (window.fakePlayers ?? []).length === 1, { timeout: 5000 });
+assert.equal(await preloaded.evaluate(() => document.querySelectorAll('script[src="https://www.youtube.com/iframe_api"]').length), 1);
+await preloaded.evaluate(() => { const p = window.fakePlayers[0]; p.events.onStateChange({ data: 1, target: p }); });
+assert.deepEqual(named(await events(preloaded), 'media_start').map(e => e.entity), ['yt']);
+await preloaded.close();
+
+// 15g) iframe_api を読み込めなくても、エラーにせず、YouTube の再生を数えないだけ(ページは動く)。
+const noAPI = await openPage({ youTubeAPI: 'abort' });
+await noAPI.goto(`${kOrigin}${kYouTubeMoment}`, { waitUntil: 'domcontentloaded' });
+await waitPageViews(noAPI, 1);
+await settle(500);
+assert.equal(youTubeAPILoads.get(noAPI), 1);
+assert.equal(await noAPI.evaluate(() => (window.fakePlayers ?? []).length), 0);
+await noAPI.click('.close-button');
+await waitPageViews(noAPI, 2);
+await noAPI.close();
+
+// 15h) iframe_api を待っている間に離れたら、届いてもプレイヤーを付けない。
+const slowAPI = await openPage();
+slowAPI.held.set('iframe_api', null);
+await slowAPI.goto(`${kOrigin}${kYouTubeMoment}`, { waitUntil: 'domcontentloaded' });
+await waitPageViews(slowAPI, 1);
+await slowAPI.waitForFunction(() => document.querySelector('script[src="https://www.youtube.com/iframe_api"]') !== null);
+await settle(300);
+await slowAPI.click('.close-button');
+await waitPageViews(slowAPI, 2);
+await slowAPI.held.get('iframe_api')();
+await slowAPI.waitForFunction(() => window.YT !== undefined);
+await settle(300);
+assert.equal(await slowAPI.evaluate(() => (window.fakePlayers ?? []).length), 0, '離れた後にプレイヤーを付けない');
+await slowAPI.close();
 
 // 10) WebGL が使えなければ、fatal の exception だけを送る。
 const noGL = await openPage({ noWebGL: true });
