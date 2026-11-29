@@ -96,6 +96,22 @@ function respondMedia(request, body) {
     headers: { 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${start}-${end}/${body.length}` } });
 }
 
+// YouTube の動画を埋め込んだ moment。IFrame API(iframe_api)は偽物を返し、プレイヤーを window.fakePlayers に
+// 記録する。テストは、そのプレイヤーの onStateChange と再生位置を外から動かす。
+const kYouTubeMoment = '/2020/04/01/00:00:00/';
+const kYouTubeEmbed = 'https://www.youtube-nocookie.com/embed/abcdefghijk?enablejsapi=1';
+const kYouTubeBody = `<div class="moment-info"><h1 class="moment-title title">ゆーちゅーぶ</h1></div><hr>
+<iframe class="embed external youtube" src="${kYouTubeEmbed}" title="YouTube video player" data-entity="yt" data-type="video"></iframe>
+<hr><div class="moment-footer"><nav class="moment-footer-nav"><a class="moment-footer-gear" href="/">歯車にもどる</a></nav></div>`;
+const kFakeIframeAPI = `window.YT = { Player: function (iframe, options) {
+  const player = { iframe, events: options.events, time: 0, duration: 100,
+    getCurrentTime() { return this.time; }, getDuration() { return this.duration; } };
+  (window.fakePlayers = window.fakePlayers || []).push(player);
+} };
+setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIReady(), 0);`;
+// iframe_api を読み込んだ回数(ページごと)。
+const youTubeAPILoads = new Map();
+
 const kRandom = kMoments.map((path, i) => ({
   angle: i * 0.3, date: path, title: kTitles[i], path, imageURL: `/entity/${i}/icon`, bodyURL: `/moment${path}`,
 }));
@@ -126,6 +142,13 @@ async function openPage({ failMoments = false, noWebGL = false, random = kRandom
     if (url.protocol === 'data:') {
       return request.continue();
     }
+    if (url.href === 'https://www.youtube.com/iframe_api') {
+      youTubeAPILoads.set(page, (youTubeAPILoads.get(page) ?? 0) + 1);
+      return request.respond({ contentType: 'application/javascript', body: kFakeIframeAPI });
+    }
+    if (url.href === kYouTubeEmbed) {
+      return request.respond({ contentType: 'text/html', body: '<!doctype html><title>player</title>' });
+    }
     if (url.origin !== kOrigin) {
       outside.push(url.href);
       return request.abort();
@@ -139,6 +162,7 @@ async function openPage({ failMoments = false, noWebGL = false, random = kRandom
       }
       if (path === '/entity/tall/medium') return request.respond({ contentType: 'image/svg+xml', body: kTallImage });
       if (path === `/moment${kLongMoment}`) return request.respond({ contentType: 'text/html', body: kLongBody });
+      if (path === `/moment${kYouTubeMoment}`) return request.respond({ contentType: 'text/html', body: kYouTubeBody });
       if (path === `/moment${kMediaMoment}`) return request.respond({ contentType: 'text/html', body: kMediaBody });
       if (kMediaFiles.has(path)) return respondMedia(request, kMediaFiles.get(path));
       if (path.startsWith('/entity/')) return request.respond({ contentType: 'image/png', body: kIcon });
@@ -832,6 +856,67 @@ await mediaPage.evaluate(async () => {
 await settle(1600);
 assert.deepEqual((await mediaEvents()).slice(mediaSeen), [], '離れたページのメディアは送らない');
 await mediaPage.close();
+
+// 15) YouTube: IFrame API のプレイヤーの状態から、14 と同じく media_* を送る。
+// 15a) YouTube の無い本文では、iframe_api を読み込まない(ここまでのどのページも)。
+assert.deepEqual([...youTubeAPILoads.values()], []);
+const yt = await openPage();
+const ytEvents = async () => (await eventsAt(yt)).filter(e => e.name.startsWith('media_'));
+const ytPlayers = () => yt.evaluate(() => (window.fakePlayers ?? []).length);
+// i 番目のプレイヤーを、再生位置 time の state にする(time は省略できる)。
+const ytState = (i, state, time) => yt.evaluate((i, state, time) => {
+  const p = window.fakePlayers[i];
+  if (time !== null) {
+    p.time = time;
+  }
+  p.events.onStateChange({ data: state, target: p });
+}, i, state, time ?? null);
+const ytSetTime = (i, time) => yt.evaluate((i, t) => { window.fakePlayers[i].time = t; }, i, time);
+const kPlaying = 1, kEnded = 0, kPaused = 2;
+await yt.goto(`${kOrigin}${kYouTubeMoment}`, { waitUntil: 'domcontentloaded' });
+await waitPageViews(yt, 1);
+await yt.waitForFunction(() => (window.fakePlayers ?? []).length === 1);
+// 15b) PLAYING で start と、その時点の位置。再生している間は 1 秒ごとに位置を読む。止めている間は読まない。
+await ytState(0, kPlaying, 0);
+assert.deepEqual(mediaLog(await ytEvents()), [['media_start', 'yt']]);
+assert.ok((await ytEvents()).every(e => e.platform === 'youtube' && e.media_type === 'video' && e.at === kYouTubeMoment));
+await ytSetTime(0, 30);
+await settle(1300);
+assert.deepEqual(mediaLog(await ytEvents()), logOf('yt').slice(0, 2), '再生している間は位置を読む');
+await ytState(0, kPaused);
+await ytSetTime(0, 80);
+await settle(1300);
+assert.deepEqual(mediaLog(await ytEvents()), logOf('yt').slice(0, 2), '止めている間は位置を読まない');
+await ytState(0, kPlaying);
+assert.deepEqual(mediaLog(await ytEvents()), logOf('yt').slice(0, 4));
+// 15c) ENDED で、残りの progress の後に complete。
+await ytState(0, kEnded);
+assert.deepEqual(mediaLog(await ytEvents()), logOf('yt'));
+// 15d) 戻るで同じページに戻ると、iframe を入れ替えて新しいプレイヤーを付け、数え直す。
+// 前のプレイヤーの状態は捨てる。iframe_api の <script> は 1 つしか足さない。
+let ytSeen = (await ytEvents()).length;
+await yt.click('.moment-footer-gear');
+await waitPageViews(yt, 2);
+await yt.goBack();
+await waitPageViews(yt, 3);
+await yt.waitForFunction(() => (window.fakePlayers ?? []).length === 2);
+assert.deepEqual(await yt.evaluate(() => window.fakePlayers.map(p => document.contains(p.iframe))), [false, true],
+  '戻ったときは、前の iframe を新しい iframe に入れ替える');
+assert.equal(await yt.evaluate(() => window.fakePlayers[1].iframe.src), kYouTubeEmbed);
+await ytState(0, kPlaying, 0);
+assert.deepEqual((await ytEvents()).slice(ytSeen), [], '前の表示のプレイヤーの状態は捨てる');
+await ytState(1, kPlaying, 0);
+assert.deepEqual(mediaLog((await ytEvents()).slice(ytSeen)), [['media_start', 'yt']]);
+assert.equal(await yt.evaluate(() => document.querySelectorAll('script[src="https://www.youtube.com/iframe_api"]').length), 1);
+// 15e) 離れたら、再生していても位置を読まない。
+ytSeen = (await ytEvents()).length;
+await yt.click('.close-button');
+await waitPageViews(yt, 4);
+await ytSetTime(1, 90);
+await settle(1300);
+await ytState(1, kEnded);
+assert.deepEqual((await ytEvents()).slice(ytSeen), [], '離れたページの YouTube は送らない');
+await yt.close();
 
 // 10) WebGL が使えなければ、fatal の exception だけを送る。
 const noGL = await openPage({ noWebGL: true });

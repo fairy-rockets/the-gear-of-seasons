@@ -42,6 +42,6 @@ describe("youtube", () => {
   });
   it("正規形の URL と埋め込みの URL", () => {
     assert.equal(youTubeWatchURL('jLfOrvniehM'), 'https://www.youtube.com/watch?v=jLfOrvniehM');
-    assert.equal(youTubeEmbedURL('jLfOrvniehM'), 'https://www.youtube-nocookie.com/embed/jLfOrvniehM');
+    assert.equal(youTubeEmbedURL('jLfOrvniehM'), 'https://www.youtube-nocookie.com/embed/jLfOrvniehM?enablejsapi=1');
   });
 });

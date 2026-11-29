@@ -281,7 +281,7 @@ describe("MomentRenderer.render", () => {
     const html = await render('[video entity="yt"]');
     assert.ok(html.startsWith('<div class="moment-info">'));
     const iframe = /<iframe [^>]*><\/iframe>/.exec(html)?.[0] ?? '';
-    assert.ok(iframe.startsWith('<iframe class="embed external youtube" src="https://www.youtube-nocookie.com/embed/5WDuZByHZQA"'), html);
+    assert.ok(iframe.startsWith('<iframe class="embed external youtube" src="https://www.youtube-nocookie.com/embed/5WDuZByHZQA?enablejsapi=1"'), html);
     assert.ok(iframe.includes('title="YouTube video player"'), iframe);
     assert.ok(iframe.includes('loading="lazy"'), iframe);
     assert.ok(iframe.includes('allowfullscreen'), iframe);
