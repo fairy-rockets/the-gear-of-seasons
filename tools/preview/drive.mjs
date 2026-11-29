@@ -19,8 +19,7 @@ const browser = await puppeteer.launch({
 });
 const page = await browser.newPage();
 
-// networkidle2 はアイコンが最大 300 枚あるため 30 秒では終わらず落ちる。
-// domcontentloaded で開けてから、描画とテクスチャ読み込みを固定時間待つ。
+// domcontentloaded のあと、テクスチャの読み込みと描画を固定時間待つ。
 const settle = (ms) => new Promise(r => setTimeout(r, ms));
 
 // 1) 横長で読み込む
