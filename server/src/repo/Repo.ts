@@ -343,24 +343,19 @@ order by timestamp desc;
     return moments;
   }
 
-  // 抜き出してから visibility で絞るので、返る件数は size を下回ることがある。
-  async findMomentSummariesByRandom(size: number, visibility: MomentVisibility): Promise<MomentSummary[]> {
-    // https://stackoverflow.com/a/41337788
+  // 歯車の候補。角度ごとに抽出する前に、可視性とアイコンの有無で絞る。
+  async findMomentSummariesWithIcons(visibility: MomentVisibility): Promise<MomentSummary[]> {
     // language=PostgreSQL
     const q=`
 select
   "timestamp", "title", "icon_id", "status"
 from moments
-  TABLESAMPLE SYSTEM_ROWS($1)
   where
-    ${momentVisibilityCondition(visibility)};
+    ${momentVisibilityCondition(visibility)}
+    and "icon_id" is not null;
 `;
-    const moments: MomentSummary[] = [];
-    const { rows } = await this.pool.query(q, [size]);
-    for (const row of rows) {
-      moments.push(decodeMomentSummary(row));
-    }
-    return moments;
+    const { rows } = await this.pool.query(q, []);
+    return rows.map(decodeMomentSummary);
   }
 
   async findMoment(timestamp: dayjs.Dayjs, visibility: MomentVisibility): Promise<Moment | null> {

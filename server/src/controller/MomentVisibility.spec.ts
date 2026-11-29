@@ -70,8 +70,8 @@ class StubShelf {
     const found = this.visible(visibility).filter((m) => m.timestamp!!.isAfter(timestamp));
     return found.length > 0 ? StubShelf.summary(found[0]) : null;
   }
-  async findMomentSummariesByRandom(_size: number, visibility: MomentVisibility): Promise<MomentSummary[]> {
-    return this.visible(visibility).map(StubShelf.summary);
+  async findMomentSummariesWithIcons(visibility: MomentVisibility): Promise<MomentSummary[]> {
+    return this.visible(visibility).filter((m) => m.iconID !== undefined).map(StubShelf.summary);
   }
   async findAllMomentSummaries(visibility: MomentVisibility): Promise<MomentSummary[]> {
     return this.visible(visibility).map(StubShelf.summary);
@@ -140,7 +140,7 @@ describe("omote は公開済みの moment だけを扱う", () => {
     const c = await RandomSelectionController.create(shelf.asShelf());
     const r = await call(c.handle.bind(c), { query: { size: '100' } });
     const paths = (r.body as { path: string }[]).map((it) => it.path);
-    assert.deepStrictEqual(paths, [kPublishedAPath, kPublishedBPath]);
+    assert.deepStrictEqual(paths.sort(), [kPublishedAPath, kPublishedBPath]);
     assertOnly(shelf, 'published');
   });
 

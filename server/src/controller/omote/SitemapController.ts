@@ -5,8 +5,7 @@ import {absoluteURL} from '../../lib/meta.js';
 import Shelf from '../../shelf/Shelf.js';
 import {formatMomentPath} from '../../shelf/Moment.js';
 
-// 歯車のトップは 300 件をランダムに引くので、そこからのリンクだけでは全 moment が
-// クロールされる保証がない。sitemap.xml で全件を明示する。
+// 歯車には抽出した一部の moment が並ぶ。sitemap.xml で公開済みの全件を明示する。
 const kStaticPaths: string[] = [
   '/',
   '/about-us/',
