@@ -8,7 +8,7 @@ import {formatMomentPath, formatMomentTime} from '../../shelf/Moment.js';
 
 const kFullTurn = Math.PI * 2;
 const kSectorCount = 24;
-const kMaxPerSector = 5;
+const kMaxPerSector = 6;
 const kMaxSize = kSectorCount * kMaxPerSector;
 const kHalfSector = kFullTurn / kSectorCount / 2;
 

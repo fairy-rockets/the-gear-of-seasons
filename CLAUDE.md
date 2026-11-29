@@ -111,7 +111,7 @@ Long videos are kept outside the server (for now only on YouTube) and shown in m
 
 ### Gear selection (omote)
 
-`GET /moments/random` takes published moments with icons and groups them into 24 equal angular sectors, using the moment's position within its own year as its display angle. It picks one moment per non-empty sector per round, up to five rounds (120 moments). Within a round, it prefers candidates at least half a sector away from moments already picked in that round, including across the year boundary. The optional `size` query parameter lowers the total limit.
+`GET /moments/random` takes published moments with icons and groups them into 24 equal angular sectors, using the moment's position within its own year as its display angle. It picks one moment per non-empty sector per round, up to six rounds (144 moments). Within a round, it prefers candidates at least half a sector away from moments already picked in that round, including across the year boundary. The optional `size` query parameter lowers the total limit.
 
 ### Analytics (omote)
 
