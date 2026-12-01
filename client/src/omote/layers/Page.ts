@@ -7,6 +7,7 @@ import * as analytics from '../Analytics';
 import PageEngagement from '../PageEngagement';
 import ScrollDepthTracker from '../ScrollDepthTracker';
 import MediaPlaybackTracker from '../MediaPlaybackTracker';
+import YouTubePlaybackSource from '../YouTubePlaybackSource';
 
 // 本文の状態: 待っている、表示できた、取得に失敗した。
 type BodyState = 'loading' | 'shown' | 'failed';
@@ -38,6 +39,8 @@ export default abstract class Page extends Layer {
   private scrollDepth_: ScrollDepthTracker | null;
   // この表示で、本文のメディアをどこまで再生したか。scrollDepth_ と同じ時点で作り、離れたら null にする。
   private mediaPlayback_: MediaPlaybackTracker | null;
+  // この表示で、本文の YouTube の動画の再生を mediaPlayback_ に伝える。mediaPlayback_ と同じ時点で作り、離れたら終える。
+  private youTubePlaybackSource_: YouTubePlaybackSource | null;
   constructor(world: World, path: string, contentPromise: Promise<string>, landing?: Landing) {
     super(world, path, landing);
 
@@ -69,6 +72,7 @@ export default abstract class Page extends Layer {
     this.engagement_ = null;
     this.scrollDepth_ = null;
     this.mediaPlayback_ = null;
+    this.youTubePlaybackSource_ = null;
 
     // タッチでも確実に閉じられるよう click を使う(合成 click が発火する)。
     this.closeButton_.addEventListener('click', this.closeButtonListener_, false);
@@ -222,6 +226,7 @@ export default abstract class Page extends Layer {
     this.onViewed(via);
     this.scrollDepth_ = new ScrollDepthTracker();
     this.mediaPlayback_ = new MediaPlaybackTracker();
+    this.youTubePlaybackSource_ = new YouTubePlaybackSource(this.content_, this.mediaPlayback_);
     this.measureScroll_();
   }
 
@@ -237,6 +242,8 @@ export default abstract class Page extends Layer {
     this.pageViewVia_ = null;
     this.scrollDepth_ = null;
     this.mediaPlayback_ = null;
+    this.youTubePlaybackSource_?.end();
+    this.youTubePlaybackSource_ = null;
     this.world.canvas.removeEventListener('mouseup', this.backdropListener_, false);
     document.removeEventListener('visibilitychange', this.visibilityListener_, false);
   }

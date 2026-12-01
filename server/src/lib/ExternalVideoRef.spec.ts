@@ -28,7 +28,7 @@ describe("ExternalVideoRef", () => {
     const video = { platform: 'youtube', id: 'jLfOrvniehM' } as const;
     assert.deepStrictEqual(externalVideoPresentation(video), {
       pageURL: 'https://www.youtube.com/watch?v=jLfOrvniehM',
-      embedURL: 'https://www.youtube-nocookie.com/embed/jLfOrvniehM',
+      embedURL: 'https://www.youtube-nocookie.com/embed/jLfOrvniehM?enablejsapi=1',
       playerTitle: 'YouTube video player',
     });
   });
