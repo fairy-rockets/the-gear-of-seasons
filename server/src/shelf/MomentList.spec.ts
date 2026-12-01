@@ -138,12 +138,26 @@ describe("momentListItem", () => {
       ));
     assert.deepStrictEqual(it.methods, ['draw', 'capture', 'compose']);
   });
+  it("本文のメディアのパレットを確認状態にかかわらず重複なく集める", () => {
+    const as = annotations(
+      annotation(kImage, { palette: 'monochrome', humanVerified: true }),
+      annotation(kVideo, { palette: 'color' }),
+      annotation(kImage2, { palette: 'color' }),
+      annotation(kAudio, { methods: ['compose'] }),
+    );
+    const it = item(
+      `[gallery][image entity="${kImage}"][video entity="${kVideo}"][/gallery]\n` +
+      `[audio entity="${kAudio}"][image entity="${kImage2}"]`,
+      as);
+    assert.deepStrictEqual(it.palettes, ['color', 'monochrome']);
+    assert.deepStrictEqual(item(`[audio entity="${kAudio}"][link entity="${kImage}" text="画像"]`, as).palettes, []);
+  });
   it("moment の項目をそのまま写す", () => {
     const it = item('ほんぶん', new Map());
     assert.deepStrictEqual({ ...it, media: undefined, mediaByType: undefined, unentered: undefined, unverified: undefined }, {
       path: '/2024/11/14/13:18:23/', date: '2024/11/14 13:18:23', title: '題', author: '宵宮ナギ', bodyText: 'ほんぶん',
       iconID: kImage, status: 'published', tier: 'favorite', series: ['癒し'],
-      media: undefined, mediaByType: undefined, methods: [], unentered: undefined, unverified: undefined,
+      media: undefined, mediaByType: undefined, methods: [], palettes: [], unentered: undefined, unverified: undefined,
     });
   });
 });

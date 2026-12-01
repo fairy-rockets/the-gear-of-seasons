@@ -136,12 +136,13 @@ omote sends Google Analytics 4 events through `client/src/omote/Analytics.ts`, w
 
 ### ura moment list
 
-`/moments/` (`MomentListController`) embeds a summary of every moment, including drafts, as JSON in the page. `Shelf.findMomentListItems` provides the curation fields, the total number of `[image]`/`[video]`/`[audio]` entities, counts per media type, the union of the media annotations' methods, and counts of unentered or unverified entities using `annotationState`.
+`/moments/` (`MomentListController`) embeds a summary of every moment, including drafts, as JSON in the page. `Shelf.findMomentListItems` provides the curation fields, the total number of `[image]`/`[video]`/`[audio]` entities, counts per media type, the sets of methods and palettes from media annotations, and counts of unentered or unverified entities using `annotationState`.
 
 `client/src/ura/moments/` filters this data in the browser:
 
 - The メディア buttons toggle independently. A moment must contain every selected type; the URL query represents this as, for example, `media=video,audio`.
 - The 制作方法 buttons toggle independently. A moment must contain every selected method across its media annotations. The methods can come from the same entity or different entities, including unverified annotations. The URL query represents this as, for example, `methods=draw,capture`.
+- The パレット buttons toggle independently. Each selected palette must occur in a media annotation in the moment, including unverified annotations. The URL query represents this as, for example, `palette=color,monochrome`.
 - Search matches the title and body text (text blocks and `[link]` text), not the fml markup.
 - Filters are kept in the URL query and localStorage. A URL query takes precedence, so links such as the sidebar's 確認待ち (`?annotation=unverified`) select their own filter.
 - A page opened with a query writes localStorage only after its filter is changed there. Returning to `/moments/` therefore restores the previously chosen filter.

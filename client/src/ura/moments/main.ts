@@ -13,7 +13,7 @@ type Item = protocol.Moment.List.Item & {
 };
 
 type FilterKey = 'year' | 'status' | 'tier' | 'series' | 'annotation';
-type MultiFilterKey = 'media' | 'methods';
+type MultiFilterKey = 'media' | 'methods' | 'palette';
 type Sort = 'desc' | 'asc';
 
 // 絞り込みの条件。null は「すべて」。
@@ -36,7 +36,7 @@ type MultiFilter = Omit<Filter, 'key'> & { key: MultiFilterKey };
 const kStorageKey = 'ura-moments:state';
 
 const kDefaults: State = {
-  year: null, status: null, tier: null, series: null, annotation: null, media: '', methods: '', q: '', sort: 'desc',
+  year: null, status: null, tier: null, series: null, annotation: null, media: '', methods: '', palette: '', q: '', sort: 'desc',
 };
 
 // 複数選択の行では、押した値をすべて本文に持つ moment を残す。
@@ -50,6 +50,11 @@ const kMultiFilters: MultiFilter[] = [
     key: 'methods', label: '制作方法',
     options: protocol.kAnnotationMethods.map((method) => [method, method]),
     match: (it, v) => it.methods?.includes(v as protocol.AnnotationMethod) ?? false,
+  },
+  {
+    key: 'palette', label: 'パレット',
+    options: protocol.kAnnotationPalettes.map((palette) => [palette, palette]),
+    match: (it, v) => it.palettes?.includes(v as protocol.AnnotationPalette) ?? false,
   },
 ];
 
