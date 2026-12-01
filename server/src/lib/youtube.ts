@@ -67,7 +67,7 @@ export function youTubeWatchURL(id: string): string {
 }
 
 // 本文に埋め込む iframe の src。enablejsapi=1 は、omote が IFrame API で再生を数えるために付ける
-// (client/src/omote/YouTubePlayback.ts)。origin パラメータは、omote と ura で値が違うので付けない。
+// (client/src/omote/YouTubePlaybackSource.ts)。origin パラメータは、omote と ura で値が違うので付けない。
 export function youTubeEmbedURL(id: string): string {
   return `https://www.youtube-nocookie.com/embed/${id}?enablejsapi=1`;
 }

@@ -70,7 +70,7 @@ function loadIFrameAPI(): Promise<typeof YT> {
  * 入れ替えは、本文を表示した直後(iframe が読み込み始めたばかりで、まだ再生されていない)に、API を待たずに行う。
  * player.destroy() は iframe ごと消すので呼ばない。
  */
-export default class YouTubePlayback {
+export default class YouTubePlaybackSource {
   private readonly tracker_: MediaPlaybackTracker;
   // 再生している間の、再生位置を読むタイマーの ID(setInterval の戻り値。プレイヤーごと)。
   private readonly pollIntervalIDs_: Map<YT.Player, number>;
