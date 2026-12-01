@@ -39,7 +39,7 @@ export default abstract class Page extends Layer {
   private scrollDepth_: ScrollDepthTracker | null;
   // この表示で、本文のメディアをどこまで再生したか。scrollDepth_ と同じ時点で作り、離れたら null にする。
   private mediaPlayback_: MediaPlaybackTracker | null;
-  // この表示で、本文の YouTube の動画の再生を mediaPlayback_ に伝える。mediaPlayback_ と同じ時点で作り、離れたら止める。
+  // この表示で、本文の YouTube の動画の再生を mediaPlayback_ に伝える。mediaPlayback_ と同じ時点で作り、離れたら終える。
   private youTubePlayback_: YouTubePlayback | null;
   constructor(world: World, path: string, contentPromise: Promise<string>, landing?: Landing) {
     super(world, path, landing);
@@ -242,7 +242,7 @@ export default abstract class Page extends Layer {
     this.pageViewVia_ = null;
     this.scrollDepth_ = null;
     this.mediaPlayback_ = null;
-    this.youTubePlayback_?.stop();
+    this.youTubePlayback_?.end();
     this.youTubePlayback_ = null;
     this.world.canvas.removeEventListener('mouseup', this.backdropListener_, false);
     document.removeEventListener('visibilitychange', this.visibilityListener_, false);

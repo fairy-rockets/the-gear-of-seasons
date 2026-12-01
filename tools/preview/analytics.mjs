@@ -104,10 +104,10 @@ const kYouTubeBody = `<div class="moment-info"><h1 class="moment-title title">�
 <iframe class="embed external youtube" src="${kYouTubeEmbed}" title="YouTube video player" data-entity="yt" data-type="video"></iframe>
 <hr><div class="moment-footer"><nav class="moment-footer-nav"><a class="moment-footer-gear" href="/">歯車にもどる</a></nav></div>`;
 // 本物と同じく、YT.ready を持ち、onYouTubeIframeAPIReady は 1 回だけ呼ぶ。2 本目の iframe_api は何もしない。
-const kFakeIframeAPI = `if (!(window.YT && window.YT.loading)) {
+const kFakeIFrameAPI = `if (!(window.YT && window.YT.loading)) {
   let loaded = false;
   const waiting = [];
-  window.YT = { loading: 1,
+  window.YT = { loading: 1, PlayerState: { UNSTARTED: -1, ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5 },
     ready(f) { loaded ? f() : waiting.push(f); },
     Player: function (iframe, options) {
       const player = { iframe, events: options.events, time: 0, duration: 100,
@@ -121,7 +121,7 @@ const kFakeIframeAPI = `if (!(window.YT && window.YT.loading)) {
   }, 0);
 }`;
 // ほかのコード(GA の拡張計測など)が先に iframe_api を読み込み、onYouTubeIframeAPIReady を自分のものにしたシェル。
-const kOtherYouTubeAPIUser = '<script src="https://www.youtube.com/iframe_api"></script><script>window.onYouTubeIframeAPIReady = () => {};</script>';
+const kPreloadedIFrameAPIShell = '<script src="https://www.youtube.com/iframe_api"></script><script>window.onYouTubeIframeAPIReady = () => {};</script>';
 // iframe_api を読み込んだ回数(ページごと)。
 const youTubeAPILoads = new Map();
 
@@ -162,7 +162,7 @@ async function openPage({ failMoments = false, noWebGL = false, random = kRandom
       if (youTubeAPI === 'abort') {
         return request.abort();
       }
-      const respondAPI = () => request.respond({ contentType: 'application/javascript', body: kFakeIframeAPI });
+      const respondAPI = () => request.respond({ contentType: 'application/javascript', body: kFakeIFrameAPI });
       if (page.held.has('iframe_api')) {
         page.held.set('iframe_api', respondAPI);
         return;
@@ -199,7 +199,7 @@ async function openPage({ failMoments = false, noWebGL = false, random = kRandom
       }
       const shell = shellFor(path);
       return request.respond({ contentType: 'text/html',
-        body: youTubeAPI === 'preloaded' ? shell.replace('</head>', `${kOtherYouTubeAPIUser}</head>`) : shell });
+        body: youTubeAPI === 'preloaded' ? shell.replace('</head>', `${kPreloadedIFrameAPIShell}</head>`) : shell });
     };
     if (page.held.has(path)) {
       page.held.set(path, respond);
@@ -885,63 +885,62 @@ await mediaPage.close();
 // 15) YouTube: IFrame API のプレイヤーの状態から、14 と同じく media_* を送る。
 // 15a) YouTube の無い本文では、iframe_api を読み込まない(ここまでのどのページも)。
 assert.deepEqual([...youTubeAPILoads.values()], []);
-const yt = await openPage();
-const ytEvents = async () => (await eventsAt(yt)).filter(e => e.name.startsWith('media_'));
-const ytPlayers = () => yt.evaluate(() => (window.fakePlayers ?? []).length);
+const youTubePage = await openPage();
+const youTubeEvents = async () => (await eventsAt(youTubePage)).filter(e => e.name.startsWith('media_'));
 // i 番目のプレイヤーを、再生位置 time の state にする(time は省略できる)。
-const ytState = (i, state, time) => yt.evaluate((i, state, time) => {
+const setYouTubeState = (i, state, time) => youTubePage.evaluate((i, state, time) => {
   const p = window.fakePlayers[i];
   if (time !== null) {
     p.time = time;
   }
   p.events.onStateChange({ data: state, target: p });
 }, i, state, time ?? null);
-const ytSetTime = (i, time) => yt.evaluate((i, t) => { window.fakePlayers[i].time = t; }, i, time);
+const setYouTubeTime = (i, time) => youTubePage.evaluate((i, t) => { window.fakePlayers[i].time = t; }, i, time);
 const kPlaying = 1, kEnded = 0, kPaused = 2;
-await yt.goto(`${kOrigin}${kYouTubeMoment}`, { waitUntil: 'domcontentloaded' });
-await waitPageViews(yt, 1);
-await yt.waitForFunction(() => (window.fakePlayers ?? []).length === 1);
+await youTubePage.goto(`${kOrigin}${kYouTubeMoment}`, { waitUntil: 'domcontentloaded' });
+await waitPageViews(youTubePage, 1);
+await youTubePage.waitForFunction(() => (window.fakePlayers ?? []).length === 1);
 // 15b) PLAYING で start と、その時点の位置。再生している間は 1 秒ごとに位置を読む。止めている間は読まない。
-await ytState(0, kPlaying, 0);
-assert.deepEqual(mediaLog(await ytEvents()), [['media_start', 'yt']]);
-assert.ok((await ytEvents()).every(e => e.platform === 'youtube' && e.media_type === 'video' && e.at === kYouTubeMoment));
-await ytSetTime(0, 30);
+await setYouTubeState(0, kPlaying, 0);
+assert.deepEqual(mediaLog(await youTubeEvents()), [['media_start', 'yt']]);
+assert.ok((await youTubeEvents()).every(e => e.platform === 'youtube' && e.media_type === 'video' && e.at === kYouTubeMoment));
+await setYouTubeTime(0, 30);
 await settle(1300);
-assert.deepEqual(mediaLog(await ytEvents()), logOf('yt').slice(0, 2), '再生している間は位置を読む');
-await ytState(0, kPaused);
-await ytSetTime(0, 80);
+assert.deepEqual(mediaLog(await youTubeEvents()), logOf('yt').slice(0, 2), '再生している間は位置を読む');
+await setYouTubeState(0, kPaused);
+await setYouTubeTime(0, 80);
 await settle(1300);
-assert.deepEqual(mediaLog(await ytEvents()), logOf('yt').slice(0, 2), '止めている間は位置を読まない');
-await ytState(0, kPlaying);
-assert.deepEqual(mediaLog(await ytEvents()), logOf('yt').slice(0, 4));
+assert.deepEqual(mediaLog(await youTubeEvents()), logOf('yt').slice(0, 2), '止めている間は位置を読まない');
+await setYouTubeState(0, kPlaying);
+assert.deepEqual(mediaLog(await youTubeEvents()), logOf('yt').slice(0, 4));
 // 15c) ENDED で、残りの progress の後に complete。
-await ytState(0, kEnded);
-assert.deepEqual(mediaLog(await ytEvents()), logOf('yt'));
+await setYouTubeState(0, kEnded);
+assert.deepEqual(mediaLog(await youTubeEvents()), logOf('yt'));
 // 15d) 戻るで同じページに戻ると、iframe を入れ替えて新しいプレイヤーを付け、数え直す。
 // 前のプレイヤーの状態は捨てる。iframe_api の <script> は 1 つしか足さない。
-let ytSeen = (await ytEvents()).length;
-await yt.click('.moment-footer-gear');
-await waitPageViews(yt, 2);
-await yt.goBack();
-await waitPageViews(yt, 3);
-await yt.waitForFunction(() => (window.fakePlayers ?? []).length === 2);
-assert.deepEqual(await yt.evaluate(() => window.fakePlayers.map(p => document.contains(p.iframe))), [false, true],
+let youTubeSeen = (await youTubeEvents()).length;
+await youTubePage.click('.moment-footer-gear');
+await waitPageViews(youTubePage, 2);
+await youTubePage.goBack();
+await waitPageViews(youTubePage, 3);
+await youTubePage.waitForFunction(() => (window.fakePlayers ?? []).length === 2);
+assert.deepEqual(await youTubePage.evaluate(() => window.fakePlayers.map(p => document.contains(p.iframe))), [false, true],
   '戻ったときは、前の iframe を新しい iframe に入れ替える');
-assert.equal(await yt.evaluate(() => window.fakePlayers[1].iframe.src), kYouTubeEmbed);
-await ytState(0, kPlaying, 0);
-assert.deepEqual((await ytEvents()).slice(ytSeen), [], '前の表示のプレイヤーの状態は捨てる');
-await ytState(1, kPlaying, 0);
-assert.deepEqual(mediaLog((await ytEvents()).slice(ytSeen)), [['media_start', 'yt']]);
-assert.equal(await yt.evaluate(() => document.querySelectorAll('script[src="https://www.youtube.com/iframe_api"]').length), 1);
+assert.equal(await youTubePage.evaluate(() => window.fakePlayers[1].iframe.src), kYouTubeEmbed);
+await setYouTubeState(0, kPlaying, 0);
+assert.deepEqual((await youTubeEvents()).slice(youTubeSeen), [], '前の表示のプレイヤーの状態は捨てる');
+await setYouTubeState(1, kPlaying, 0);
+assert.deepEqual(mediaLog((await youTubeEvents()).slice(youTubeSeen)), [['media_start', 'yt']]);
+assert.equal(await youTubePage.evaluate(() => document.querySelectorAll('script[src="https://www.youtube.com/iframe_api"]').length), 1);
 // 15e) 離れたら、再生していても位置を読まない。
-ytSeen = (await ytEvents()).length;
-await yt.click('.close-button');
-await waitPageViews(yt, 4);
-await ytSetTime(1, 90);
+youTubeSeen = (await youTubeEvents()).length;
+await youTubePage.click('.close-button');
+await waitPageViews(youTubePage, 4);
+await setYouTubeTime(1, 90);
 await settle(1300);
-await ytState(1, kEnded);
-assert.deepEqual((await ytEvents()).slice(ytSeen), [], '離れたページの YouTube は送らない');
-await yt.close();
+await setYouTubeState(1, kEnded);
+assert.deepEqual((await youTubeEvents()).slice(youTubeSeen), [], '離れたページの YouTube は送らない');
+await youTubePage.close();
 
 // 15f) ほかのコードが先に iframe_api を読み込み、onYouTubeIframeAPIReady を自分のものにしていても、
 // YT.ready で待つので動く。iframe_api はもう読み込まない。
@@ -950,7 +949,7 @@ await preloaded.goto(`${kOrigin}${kYouTubeMoment}`, { waitUntil: 'domcontentload
 await waitPageViews(preloaded, 1);
 await preloaded.waitForFunction(() => (window.fakePlayers ?? []).length === 1, { timeout: 5000 });
 assert.equal(await preloaded.evaluate(() => document.querySelectorAll('script[src="https://www.youtube.com/iframe_api"]').length), 1);
-await preloaded.evaluate(() => { const p = window.fakePlayers[0]; p.events.onStateChange({ data: 1, target: p }); });
+await preloaded.evaluate(state => { const p = window.fakePlayers[0]; p.events.onStateChange({ data: state, target: p }); }, kPlaying);
 assert.deepEqual(named(await events(preloaded), 'media_start').map(e => e.entity), ['yt']);
 await preloaded.close();
 
