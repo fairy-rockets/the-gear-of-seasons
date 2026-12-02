@@ -88,7 +88,7 @@ export default class Background {
 
       this.indices_.render();
     } finally {
-      this.vertexes_.unbindShader(this.program_, 'position');
+      this.vertexes_.unbind(this.program_, 'position');
       this.indices_.unbind();
       this.program_.unbind();
     }
