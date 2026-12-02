@@ -32,7 +32,7 @@ declare global {
  * サイトの中のリンクは、リンクか、それを囲む要素の data-nav-via 属性に、この値を書く(World がリンクを
  * 横取りするときに読む)。書いていなければ link。
  */
-export const kNavVias = [
+const kNavVias = [
   'landing',
   'history',
   'gear',
@@ -47,9 +47,9 @@ export const kNavVias = [
 ] as const;
 export type NavVia = typeof kNavVias[number];
 
-/** data-nav-via 属性の値の NavVia。知らない値なら null。 */
-export function navViaOf(value: string): NavVia | null {
-  return (kNavVias as readonly string[]).includes(value) ? value as NavVia : null;
+/** data-nav-via 属性の値が、NavVia の値か。 */
+export function isNavVia(value: string): value is NavVia {
+  return (kNavVias as readonly string[]).includes(value);
 }
 
 let lastLocation: string | null = null;

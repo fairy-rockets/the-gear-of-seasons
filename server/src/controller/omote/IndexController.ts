@@ -1,7 +1,8 @@
 import {FastifyReply, FastifyRequest} from 'fastify';
 
 import Asset from '../../lib/Asset.js';
-import {PageMeta, absoluteURL, kSiteTitle, pageTitle} from '../../lib/meta.js';
+import {PageMeta, absoluteURL, kSiteTitle} from '../../lib/meta.js';
+import { pageTitle } from '../../lib/protocol.js';
 import { displayAlt } from '../../shelf/EntityAnnotation.js';
 import Shelf from '../../shelf/Shelf.js';
 import OmoteTemplate from './lib/OmoteTemplate.js';

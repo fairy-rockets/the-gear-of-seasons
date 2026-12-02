@@ -221,7 +221,8 @@ export default class Index extends Layer {
   }
 
   override onDetached(via: analytics.NavVia) {
-    // moment を開いたとき(openMoment_)は、select_item より前に送るため、もう engagement を終えている。
+    // moment を開いたとき(via が gear)は、gear_leave を select_item より前に送るため、openMoment_ がもう
+    // engagement を終えている。そのときは、ここでは何もしない。
     this.endEngagement_(gearLeaveMethodOf(via));
     document.removeEventListener('visibilitychange', this.visibilityListener_, false);
     // 歯車が出る前に別のページへ移ったら送らない。戻るまでの時間が load_ms に入ってしまう。

@@ -34,8 +34,8 @@ export function decodedPath(path: string): string | null {
 }
 
 /**
- * path(クエリと # を除いたもの)のルート。SPA で開けないパス(/entity/... など)なら null。
- * route の path は、%XX を戻した形にそろえる。
+ * encodedPath(location.pathname のように、クエリと # を除き、%XX を戻していないもの)のルート。
+ * SPA で開けないパス(/entity/... など)なら null。route の path は、%XX を戻した形にそろえる。
  */
 export function routeOf(encodedPath: string): Route | null {
   const path = decodedPath(encodedPath);

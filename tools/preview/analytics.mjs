@@ -1010,64 +1010,65 @@ await settle(300);
 assert.equal(await slowAPI.evaluate(() => (window.fakePlayers ?? []).length), 0, '離れた後にプレイヤーを付けない');
 await slowAPI.close();
 
-// 16) サイトの中のリンクは、World が 1 か所で SPA の遷移にする(ページを読み込み直さない)。
+// 16) SPA で開けるパスと、サイトの中のリンク: World が 1 か所で、リンクを SPA の遷移にする(ページを読み込み直さない。
+// 16a〜16e)。開けないパスや .title の無い本文は、console.warn で知らせる(16f〜16h)。
 // 16a) えらんだ絵 → moment → 戻る。読み込み直さず(window に置いた印が残る)、nav_via は link、
 // 戻るとスクロール位置が残る。
-const links = await openPage();
-const notReloaded = () => links.evaluate(() => window.notReloaded === true);
-await links.goto(`${kOrigin}/pickup/`, { waitUntil: 'domcontentloaded' });
-await waitPageViews(links, 1);
-await links.waitForSelector('.pickup-list a');
-await links.evaluate(() => { window.notReloaded = true; });
-const pickupScroll = await links.evaluate(() => {
+const pickupPage = await openPage();
+const notReloaded = () => pickupPage.evaluate(() => window.notReloaded === true);
+await pickupPage.goto(`${kOrigin}/pickup/`, { waitUntil: 'domcontentloaded' });
+await waitPageViews(pickupPage, 1);
+await pickupPage.waitForSelector('.pickup-list a');
+await pickupPage.evaluate(() => { window.notReloaded = true; });
+const pickupScroll = await pickupPage.evaluate(() => {
   const content = document.querySelector('.content');
   content.scrollTop = 300;
   return content.scrollTop;
 });
 assert.ok(pickupScroll > 0, 'えらんだ絵がスクロールできる長さになっていない');
-await links.evaluate(() => document.querySelectorAll('.pickup-list a')[10].click());
-views = await waitPageViews(links, 2);
+await pickupPage.evaluate(() => document.querySelectorAll('.pickup-list a')[10].click());
+views = await waitPageViews(pickupPage, 2);
 assert.equal(views[1].page_location, `${kOrigin}${kMoments[0]}`);
 assert.equal(views[1].nav_via, 'link');
 assert.ok(await notReloaded());
-assert.deepEqual(named(await events(links), 'page_leave').map(e => e.leave_method), ['link']);
-await links.goBack();
-await waitPageViews(links, 3);
-assert.equal(await links.evaluate(() => document.querySelector('.content').scrollTop), pickupScroll, '戻ったらスクロール位置が残る');
+assert.deepEqual(named(await events(pickupPage), 'page_leave').map(e => e.leave_method), ['link']);
+await pickupPage.goBack();
+await waitPageViews(pickupPage, 3);
+assert.equal(await pickupPage.evaluate(() => document.querySelector('.content').scrollTop), pickupScroll, '戻ったらスクロール位置が残る');
 // 16b) えらんだ絵 → お店 → 歯車にもどる(スタックに歯車が無いので作る)→ 見出しのえらんだ絵(header)→
 // 歯車にもどる(作り直さず、下ろす)。gear_ready は 1 回だけ。
-await links.click('.pickup-links a[href="/shop/"]');
-views = await waitPageViews(links, 4);
+await pickupPage.click('.pickup-links a[href="/shop/"]');
+views = await waitPageViews(pickupPage, 4);
 assert.deepEqual([views[3].page_location, views[3].nav_via], [`${kOrigin}/shop/`, 'link']);
-await links.click('.content a[href="/"]');
-views = await waitPageViews(links, 5);
+await pickupPage.click('.content a[href="/"]');
+views = await waitPageViews(pickupPage, 5);
 assert.deepEqual([views[4].page_location, views[4].nav_via], [`${kOrigin}/`, 'link']);
-await waitEvent(links, 'gear_ready');
-await links.click('#pickup-link');
-views = await waitPageViews(links, 6);
+await waitEvent(pickupPage, 'gear_ready');
+await pickupPage.click('#pickup-link');
+views = await waitPageViews(pickupPage, 6);
 assert.deepEqual([views[5].page_location, views[5].nav_via], [`${kOrigin}/pickup/`, 'header']);
-await links.click('.pickup-links a[href="/"]');
-views = await waitPageViews(links, 7);
+await pickupPage.click('.pickup-links a[href="/"]');
+views = await waitPageViews(pickupPage, 7);
 assert.deepEqual([views[6].page_location, views[6].nav_via], [`${kOrigin}/`, 'link']);
-all = await events(links);
+all = await events(pickupPage);
 assert.equal(named(all, 'gear_ready').length, 1, '歯車を作り直さない');
 assert.deepEqual(pageViews(all).filter(e => e.nav_via === 'landing').length, 1);
 assert.deepEqual(named(all, 'gear_leave').map(e => e.leave_method), ['header']);
 // えらんだ絵 → moment(link)、moment → 戻る(history)、えらんだ絵 → お店(link)、お店 → 歯車(link)、えらんだ絵 → 歯車(link)。
 assert.deepEqual(named(all, 'page_leave').map(e => e.leave_method), ['link', 'history', 'link', 'link', 'link']);
 assert.ok(await notReloaded());
-await links.close();
+await pickupPage.close();
 
 // 16c) 横取りしないもの: 修飾キー付き、新しいタブ、ダウンロード、クエリ・# 付き、SPA で開けないパス、外のサイト。
 // 横取りしたかは、World の後に動く window の listener で defaultPrevented を見る(そこで止めて、読み込み直させない)。
-const linkPage = await openPage();
-await linkPage.goto(`${kOrigin}${kLinksMoment}`, { waitUntil: 'domcontentloaded' });
-await waitPageViews(linkPage, 1);
-await linkPage.waitForSelector('#l-shop');
-await linkPage.evaluate(() => {
+const linksMomentPage = await openPage();
+await linksMomentPage.goto(`${kOrigin}${kLinksMoment}`, { waitUntil: 'domcontentloaded' });
+await waitPageViews(linksMomentPage, 1);
+await linksMomentPage.waitForSelector('#l-shop');
+await linksMomentPage.evaluate(() => {
   window.addEventListener('click', ev => { window.lastPrevented = ev.defaultPrevented; ev.preventDefault(); });
 });
-const intercepted = (id, init = {}) => linkPage.evaluate((id, init) => {
+const intercepted = (id, init = {}) => linksMomentPage.evaluate((id, init) => {
   window.lastPrevented = undefined;
   document.getElementById(id).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...init }));
   return window.lastPrevented;
@@ -1077,23 +1078,23 @@ for (const [id, init] of [['l-ctrl', { ctrlKey: true }], ['l-ctrl', { metaKey: t
   ['l-hash', {}], ['l-entity', {}], ['l-outside', {}]]) {
   assert.equal(await intercepted(id, init), false, `${id} ${JSON.stringify(init)} は横取りしない`);
 }
-assert.equal(pageViews(await events(linkPage)).length, 1);
+assert.equal(pageViews(await events(linksMomentPage)).length, 1);
 // 今いるページへのリンクは横取りするが、何もしない。
 assert.equal(await intercepted('l-self'), true);
 await settle(300);
-assert.equal(pageViews(await events(linkPage)).length, 1);
+assert.equal(pageViews(await events(linksMomentPage)).length, 1);
 // 16d) : を %3A で書いた moment へのリンクも横取りする(サーバと同じく、%XX を戻してからパスを合わせる)。
 assert.equal(await intercepted('l-encoded'), true);
-views = await waitPageViews(linkPage, 2);
+views = await waitPageViews(linksMomentPage, 2);
 assert.deepEqual([views[1].page_location, views[1].page_title], [`${kOrigin}${kMoments[0]}`, pageTitle(kTitles[0])]);
-await linkPage.goBack();
-await waitPageViews(linkPage, 3);
-await linkPage.waitForSelector('#l-unknown');
+await linksMomentPage.goBack();
+await waitPageViews(linksMomentPage, 3);
+await linksMomentPage.waitForSelector('#l-unknown');
 // 16e) 知らない data-nav-via は link にして、console.warn を出す。
 assert.equal(await intercepted('l-unknown'), true);
-views = await waitPageViews(linkPage, 4);
+views = await waitPageViews(linksMomentPage, 4);
 assert.deepEqual([views[3].page_location, views[3].nav_via], [`${kOrigin}/about-us/`, 'link']);
-await linkPage.close();
+await linksMomentPage.close();
 assert.deepEqual(warnings.splice(0), ['Unknown data-nav-via="nonsense"; using "link".']);
 
 // 16f) .title の無い本文は、題がサイト名のままになるので console.warn を出す。

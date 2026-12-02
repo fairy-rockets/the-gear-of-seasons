@@ -42,7 +42,8 @@ export default abstract class Page extends Layer {
   private mediaPlayback_: MediaPlaybackTracker | null;
   // この表示で、本文の YouTube の動画の再生を mediaPlayback_ に伝える。mediaPlayback_ と同じ時点で作り、離れたら終える。
   private youTubePlaybackSource_: YouTubePlaybackSource | null;
-  // 離れたときの本文のスクロール位置。document から外れると 0 に戻るので、付け直したときに戻す。
+  // 離れたときの本文(.content)の scrollTop。document から外れると .content の scrollTop は 0 になるので、
+  // 付け直したとき(onAttached)にこの値を入れ直す。
   private scrollTopOnDetach_: number;
   constructor(world: World, path: string, contentPromise: Promise<string>, landing?: Landing) {
     super(world, path, landing);

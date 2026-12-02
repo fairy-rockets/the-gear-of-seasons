@@ -20,7 +20,6 @@ export type PageMeta = {
 
 export const kSiteTitle = '妖精⊸ロケット :: the gear of seasons';
 
-export { pageTitle } from './protocol.js';
 
 export function absoluteURL(path: string): string {
   return `${kConfig.omoteOrigin}${path}`;

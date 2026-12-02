@@ -56,7 +56,8 @@ export default class World {
     this.cursor_ = false;
     this.canvas_.style.cursor = 'default';
 
-    // レイヤの path(routeOf がそろえた、%XX を戻した形)と比べるので、同じ形にする。
+    // applyTop_ で最上位のレイヤの path(routeOf がそろえた、%XX を戻した形)と比べるので、
+    // initialPath_ も同じ形にしておく。
     this.initialPath_ = decodedPath(location.pathname) ?? location.pathname;
     this.siteTitle_ = document.body.dataset['siteTitle'] ?? document.title;
     this.ssrHead_ = Array.from(document.head.querySelectorAll(
@@ -232,12 +233,8 @@ export default class World {
     this.pushLayer(this.createLayer_(route, landing), 'landing');
   }
 
-  /** path のページを開く。SPA で開けないパス(routeOf が null)なら例外を投げる。 */
-  openLayer(path: string, via: analytics.NavVia) {
-    const route = routeOf(path);
-    if (route === null) {
-      throw new Error(`omote cannot open ${path}.`);
-    }
+  /** route のページを開く。 */
+  openLayer(route: Route, via: analytics.NavVia) {
     this.pushLayer(this.createLayer_(route), via);
   }
 
@@ -274,7 +271,7 @@ export default class World {
       return;
     }
     ev.preventDefault();
-    const via = navViaOfLink(link);
+    const via = navViaOf(link);
     if (route.kind === 'gear') {
       this.openTop(via);
       return;
@@ -283,7 +280,7 @@ export default class World {
     if (this.layers_[this.layers_.length-1].path === route.path) {
       return;
     }
-    this.pushLayer(this.createLayer_(route), via);
+    this.openLayer(route, via);
   }
 
   pushLayer(next: Layer, via: analytics.NavVia) {
@@ -324,7 +321,7 @@ export default class World {
     const idx = layers.map(layer => layer.path).lastIndexOf('/');
     if (idx < 0) {
       // モーメントの URL に直接来たときは、スタックに Index が無い。
-      this.openLayer('/', via);
+      this.openLayer({ kind: 'gear' }, via);
       return;
     }
     if (idx === layers.length-1) {
@@ -466,16 +463,15 @@ export default class World {
 }
 
 // リンクの nav_via。リンクか、それを囲む要素の data-nav-via から読む。書いていなければ link。
-function navViaOfLink(link: HTMLAnchorElement): analytics.NavVia {
+function navViaOf(link: HTMLAnchorElement): analytics.NavVia {
   const holder = link.closest<HTMLElement>('[data-nav-via]');
   if (holder === null) {
     return 'link';
   }
   const value = holder.dataset['navVia'] ?? '';
-  const via = analytics.navViaOf(value);
-  if (via === null) {
+  if (!analytics.isNavVia(value)) {
     console.warn(`Unknown data-nav-via="${value}"; using "link".`);
     return 'link';
   }
-  return via;
+  return value;
 }
