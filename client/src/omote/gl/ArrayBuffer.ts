@@ -26,8 +26,10 @@ export default class ArrayBuffer{
     const gl = this.gl_;
     gl.drawElements(gl.TRIANGLE_STRIP, this.length, gl.UNSIGNED_SHORT, 0);
   }
-  unbind() {
+  unbindShader(prog: Program, attrName: string) {
     const gl = this.gl_;
+    // ARRAY_BUFFER をアンバインドしても、有効な頂点属性は次の描画に残る。
+    gl.disableVertexAttribArray(prog.attributeLoc(attrName));
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
   }
   destroy() {

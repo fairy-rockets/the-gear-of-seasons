@@ -132,6 +132,7 @@ const kRandom = kMoments.map((path, i) => ({
 const browser = await puppeteer.launch({ executablePath: '/usr/bin/chromium', headless: true,
   args: ['--no-sandbox', '--disable-dev-shm-usage', '--enable-unsafe-swiftshader'] });
 
+const webGLDrawErrors = [];
 const outside = [];
 // failMoments: /moments/random を失敗させる。page.held に入れたパスは、応答を release() まで止める。
 // random: /moments/random の代わりに返す moment。touch: タッチの入力も受けられるようにする。
@@ -150,6 +151,11 @@ async function openPage({ failMoments = false, noWebGL = false, random = kRandom
       };
     });
   }
+  page.on('console', message => {
+    if (message.text().startsWith('WebGL: INVALID_OPERATION: drawElements:')) {
+      webGLDrawErrors.push(`${page.url()}: ${message.text()}`);
+    }
+  });
   await page.setRequestInterception(true);
   page.on('request', request => {
     const url = new URL(request.url());
@@ -340,7 +346,8 @@ views = await waitPageViews(momentPage, 6);
 assert.deepEqual(views[5], { name: 'page_view', page_location: `${kOrigin}/`, page_title: kSiteTitle,
   page_referrer: `${kOrigin}${kMoments[1]}`, nav_via: 'footer_gear' });
 
-// 8) 戻って、moment の下の「お店」へ。
+// 8) 円を描いた歯車のレイヤーを履歴で破棄し、moment の下の「お店」へ。
+await waitEvent(momentPage, 'gear_ready');
 await momentPage.goBack();
 views = await waitPageViews(momentPage, 7);
 assert.equal(views[6].page_location, `${kOrigin}${kMoments[1]}`);
@@ -1007,4 +1014,5 @@ await internal.close();
 assert.deepEqual(outside.filter(href => !href.startsWith('https://cdnjs.cloudflare.com/ajax/libs/twemoji/')), []);
 
 await browser.close();
+assert.deepEqual(webGLDrawErrors, [], '歯車とページの遷移中も drawElements が成功する');
 console.log('ok');

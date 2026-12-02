@@ -158,8 +158,8 @@ export default class Moments {
       this.momentsInViewport_ = momentsInViewport;
     } finally {
       gl.disable(gl.BLEND);
-      this.vertexes_.unbind();
-      this.texCoords_.unbind();
+      this.vertexes_.unbindShader(this.program_, 'position');
+      this.texCoords_.unbindShader(this.program_, 'textureCoord');
       this.indices_.unbind();
       this.program_.unbind();
     }
