@@ -43,11 +43,20 @@ export function momentBodyText(doc: fml.Document): string {
 export function momentListItem(m: Moment, doc: fml.Document, annotations: ReadonlyMap<string, EntityAnnotation>): protocol.Moment.List.Item {
   const media = momentMedia(doc);
   const mediaByType: Record<protocol.EntityType, number> = { image: 0, video: 0, audio: 0 };
+  const methods = new Set<protocol.AnnotationMethod>();
+  const palettes = new Set<protocol.AnnotationPalette>();
   let unentered = 0;
   let unverified = 0;
   for (const { entity, type } of media) {
     mediaByType[type]++;
-    const state = protocol.annotationState(type, annotations.get(entity) ?? kNoAnnotation);
+    const annotation = annotations.get(entity) ?? kNoAnnotation;
+    for (const method of annotation.methods ?? []) {
+      methods.add(method);
+    }
+    if (annotation.palette !== null) {
+      palettes.add(annotation.palette);
+    }
+    const state = protocol.annotationState(type, annotation);
     if (state === 'unentered') {
       unentered++;
     } else if (state === 'unverified') {
@@ -66,6 +75,8 @@ export function momentListItem(m: Moment, doc: fml.Document, annotations: Readon
     series: m.series,
     media: media.length,
     mediaByType,
+    methods: protocol.kAnnotationMethods.filter((method) => methods.has(method)),
+    palettes: protocol.kAnnotationPalettes.filter((palette) => palettes.has(palette)),
     unentered,
     unverified,
   };
