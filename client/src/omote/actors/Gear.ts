@@ -205,8 +205,8 @@ export default class Gear {
     } finally {
       gl.disable(gl.DEPTH_TEST);
       gl.disable(gl.BLEND);
-      this.vertexes_!.unbind();
-      this.norms_!.unbind();
+      this.vertexes_!.unbind(this.program_, 'position');
+      this.norms_!.unbind(this.program_, 'norm');
       this.indices_!.unbind();
       this.program_.unbind();
     }
