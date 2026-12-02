@@ -31,12 +31,13 @@ const kMoments = ['/2020/01/01/00:00:00/', '/2020/01/02/00:00:00/', '/2020/01/03
 const kTitles = ['ひとつめ🐸', 'ふたつめ', 'みっつめ'];
 
 function momentBody(i) {
-  const prev = i > 0 ? `<a class="moment-footer-prev" href="${kMoments[i - 1]}">← まえの絵</a>` : '';
-  const next = i < kMoments.length - 1 ? `<a class="moment-footer-next" href="${kMoments[i + 1]}">つぎの絵 →</a>` : '';
+  // フッターは、サーバ(MomentRenderer.renderNavigationFooter)と同じく data-nav-via を付ける。
+  const prev = i > 0 ? `<a class="moment-footer-prev" data-nav-via="footer_prev" href="${kMoments[i - 1]}">← まえの絵</a>` : '';
+  const next = i < kMoments.length - 1 ? `<a class="moment-footer-next" data-nav-via="footer_next" href="${kMoments[i + 1]}">つぎの絵 →</a>` : '';
   return `<div class="moment-info"><h1 class="moment-title title">${kTitles[i]}</h1></div><hr>
 <p>本文</p>
-<hr><div class="moment-footer"><nav class="moment-footer-nav">${prev}<a class="moment-footer-gear" href="/">歯車にもどる</a>${next}</nav>
-<nav class="moment-footer-links"><a href="/pickup/">🏮 えらんだ絵をみる</a><a href="/shop/">お店</a></nav></div>`;
+<hr><div class="moment-footer"><nav class="moment-footer-nav">${prev}<a class="moment-footer-gear" data-nav-via="footer_gear" href="/">歯車にもどる</a>${next}</nav>
+<nav class="moment-footer-links" data-nav-via="footer_link"><a href="/pickup/">🏮 えらんだ絵をみる</a><a href="/shop/">お店</a></nav></div>`;
 }
 
 // サーバと同じく、シェルの <title> にそのページの題を入れる(server/src/lib/meta.ts の pageTitle)。
@@ -54,8 +55,11 @@ function shellFor(path) {
 // about-us・お店・えらんだ絵の本文は、実物のファイルを使う(題は本文の .title から取る)。
 const kAboutUs = await readFile('/app/_assets/static/omote/about-us.html', 'utf8');
 const kShop = await readFile('/app/_assets/static/omote/shop.html', 'utf8');
+// えらんだ絵には、moment を 30 個並べる(スクロールできる長さにする)。
+const kPickupItems = Array.from({ length: 30 }, () => kMoments[0]);
 const kPickup = (await readFile('/app/_assets/templates/omote/pickup.hbs', 'utf8'))
-  .replace(/{{#each moments}}[\s\S]*?{{\/each}}/, '');
+  .replace(/{{#each moments}}([\s\S]*?){{\/each}}/, (_, item) => kPickupItems.map(path =>
+    item.replace(/{{path}}/g, path).replace(/{{imageURL}}/g, '/entity/0/icon').replace(/{{title}}/g, kTitles[0])).join(''));
 
 // 長い本文の moment。画像が読み込まれるまでは、画面に収まるほど短い(画像の高さは本文の欄の高さまで)。
 const kLongMoment = '/2020/02/01/00:00:00/';
@@ -72,7 +76,7 @@ const kMediaBody = `<div class="moment-info"><h1 class="moment-title title">お�
 <video class="embed" preload="metadata" loop controls="controls" src="/entity/vid" data-entity="vid" data-type="video"></video>
 <audio class="embed" src="/entity/aud" controls="controls" data-entity="aud" data-type="audio"></audio>
 <video class="embed" preload="metadata" loop controls="controls" src="/entity/fast" data-entity="fast" data-type="video"></video>
-<hr><div class="moment-footer"><nav class="moment-footer-nav"><a class="moment-footer-gear" href="/">歯車にもどる</a></nav></div>`;
+<hr><div class="moment-footer"><nav class="moment-footer-nav"><a class="moment-footer-gear" data-nav-via="footer_gear" href="/">歯車にもどる</a></nav></div>`;
 function silentWAV(seconds) {
   const rate = 8000;
   const samples = Math.round(rate * seconds);
@@ -102,7 +106,7 @@ const kYouTubeMoment = '/2020/04/01/00:00:00/';
 const kYouTubeEmbed = 'https://www.youtube-nocookie.com/embed/abcdefghijk?enablejsapi=1';
 const kYouTubeBody = `<div class="moment-info"><h1 class="moment-title title">ゆーちゅーぶ</h1></div><hr>
 <iframe class="embed external youtube" src="${kYouTubeEmbed}" title="YouTube video player" data-entity="yt" data-type="video"></iframe>
-<hr><div class="moment-footer"><nav class="moment-footer-nav"><a class="moment-footer-gear" href="/">歯車にもどる</a></nav></div>`;
+<hr><div class="moment-footer"><nav class="moment-footer-nav"><a class="moment-footer-gear" data-nav-via="footer_gear" href="/">歯車にもどる</a></nav></div>`;
 // 本物と同じく、YT.ready を持ち、onYouTubeIframeAPIReady は 1 回だけ呼ぶ。2 本目の iframe_api は何もしない。
 const kFakeIFrameAPI = `if (!(window.YT && window.YT.loading)) {
   let loaded = false;
@@ -125,6 +129,23 @@ const kPreloadedIFrameAPIShell = '<script src="https://www.youtube.com/iframe_ap
 // iframe_api を読み込んだ回数(ページごと)。
 const youTubeAPILoads = new Map();
 
+// .title の無い本文の moment。題はサイト名のままになり、console.warn を出す。
+const kNoTitleMoment = '/2020/05/01/00:00:00/';
+// 本文の中に、サイトの中と外へのリンクを並べた moment(横取りする・しないを確かめる)。
+const kLinksMoment = '/2020/06/01/00:00:00/';
+const kLinksBody = `<div class="moment-info"><h1 class="moment-title title">りんく</h1></div><hr>
+<p><a id="l-shop" href="/shop/">お店</a>
+<a id="l-ctrl" href="/shop/">お店(修飾キー)</a>
+<a id="l-blank" href="/shop/" target="_blank">お店(新しいタブ)</a>
+<a id="l-download" href="/shop/" download>お店(ダウンロード)</a>
+<a id="l-query" href="/shop/?a=1">お店(クエリ)</a>
+<a id="l-hash" href="/shop/#x">お店(#)</a>
+<a id="l-entity" href="/entity/abc">元ファイル</a>
+<a id="l-outside" href="https://example.com/shop/">外のサイト</a>
+<a id="l-self" href="${kLinksMoment}">このページ</a>
+<a id="l-encoded" href="/2020/01/01/00%3A00%3A00/">: を %3A で書いた moment</a>
+<span data-nav-via="nonsense"><a id="l-unknown" href="/about-us/">About us(知らない data-nav-via)</a></span></p>`;
+
 const kRandom = kMoments.map((path, i) => ({
   angle: i * 0.3, date: path, title: kTitles[i], path, imageURL: `/entity/${i}/icon`, bodyURL: `/moment${path}`,
 }));
@@ -133,6 +154,8 @@ const browser = await puppeteer.launch({ executablePath: '/usr/bin/chromium', he
   args: ['--no-sandbox', '--disable-dev-shm-usage', '--enable-unsafe-swiftshader'] });
 
 const outside = [];
+// omote のコードが出した console.warn の文。予期したもの(16)のほかに出たら、最後に落とす。
+const warnings = [];
 // failMoments: /moments/random を失敗させる。page.held に入れたパスは、応答を release() まで止める。
 // random: /moments/random の代わりに返す moment。touch: タッチの入力も受けられるようにする。
 // youTubeAPI: 'abort' なら iframe_api を失敗させ、'preloaded' ならシェルで先に読み込んでおく。page.held に
@@ -141,6 +164,12 @@ async function openPage({ failMoments = false, noWebGL = false, random = kRandom
   const page = await browser.newPage();
   await page.setViewport({ width: 844, height: 600, hasTouch: touch });
   page.on('pageerror', error => { throw error; });
+  page.on('console', message => {
+    // Chromium 自身が出す WebGL の警告(「WebGL:」「[.WebGL-…]」で始まる)は数えない。
+    if ((message.type() === 'warn' || message.type() === 'warning') && !/^(WebGL: |\[\.WebGL-)/.test(message.text())) {
+      warnings.push(message.text());
+    }
+  });
   page.held = new Map();
   if (noWebGL) {
     await page.evaluateOnNewDocument(() => {
@@ -185,6 +214,8 @@ async function openPage({ failMoments = false, noWebGL = false, random = kRandom
       }
       if (path === '/entity/tall/medium') return request.respond({ contentType: 'image/svg+xml', body: kTallImage });
       if (path === `/moment${kLongMoment}`) return request.respond({ contentType: 'text/html', body: kLongBody });
+      if (path === `/moment${kNoTitleMoment}`) return request.respond({ contentType: 'text/html', body: '<p>題の無い本文</p>' });
+      if (path === `/moment${kLinksMoment}`) return request.respond({ contentType: 'text/html', body: kLinksBody });
       if (path === `/moment${kYouTubeMoment}`) return request.respond({ contentType: 'text/html', body: kYouTubeBody });
       if (path === `/moment${kMediaMoment}`) return request.respond({ contentType: 'text/html', body: kMediaBody });
       if (kMediaFiles.has(path)) return respondMedia(request, kMediaFiles.get(path));
@@ -979,6 +1010,121 @@ await settle(300);
 assert.equal(await slowAPI.evaluate(() => (window.fakePlayers ?? []).length), 0, '離れた後にプレイヤーを付けない');
 await slowAPI.close();
 
+// 16) SPA で開けるパスと、サイトの中のリンク: World が 1 か所で、リンクを SPA の遷移にする(ページを読み込み直さない。
+// 16a〜16e)。開けないパスや .title の無い本文は、console.warn で知らせる(16f〜16h)。
+// 16a) えらんだ絵 → moment → 戻る。読み込み直さず(window に置いた印が残る)、nav_via は link、
+// 戻るとスクロール位置が残る。
+const pickupPage = await openPage();
+const notReloaded = () => pickupPage.evaluate(() => window.notReloaded === true);
+await pickupPage.goto(`${kOrigin}/pickup/`, { waitUntil: 'domcontentloaded' });
+await waitPageViews(pickupPage, 1);
+await pickupPage.waitForSelector('.pickup-list a');
+await pickupPage.evaluate(() => { window.notReloaded = true; });
+const pickupScroll = await pickupPage.evaluate(() => {
+  const content = document.querySelector('.content');
+  content.scrollTop = 300;
+  return content.scrollTop;
+});
+assert.ok(pickupScroll > 0, 'えらんだ絵がスクロールできる長さになっていない');
+await pickupPage.evaluate(() => document.querySelectorAll('.pickup-list a')[10].click());
+views = await waitPageViews(pickupPage, 2);
+assert.equal(views[1].page_location, `${kOrigin}${kMoments[0]}`);
+assert.equal(views[1].nav_via, 'link');
+assert.ok(await notReloaded());
+assert.deepEqual(named(await events(pickupPage), 'page_leave').map(e => e.leave_method), ['link']);
+await pickupPage.goBack();
+await waitPageViews(pickupPage, 3);
+assert.equal(await pickupPage.evaluate(() => document.querySelector('.content').scrollTop), pickupScroll, '戻ったらスクロール位置が残る');
+// 16b) えらんだ絵 → お店 → 歯車にもどる(スタックに歯車が無いので作る)→ 見出しのえらんだ絵(header)→
+// 歯車にもどる(作り直さず、下ろす)。gear_ready は 1 回だけ。
+await pickupPage.click('.pickup-links a[href="/shop/"]');
+views = await waitPageViews(pickupPage, 4);
+assert.deepEqual([views[3].page_location, views[3].nav_via], [`${kOrigin}/shop/`, 'link']);
+await pickupPage.click('.content a[href="/"]');
+views = await waitPageViews(pickupPage, 5);
+assert.deepEqual([views[4].page_location, views[4].nav_via], [`${kOrigin}/`, 'link']);
+await waitEvent(pickupPage, 'gear_ready');
+await pickupPage.click('#pickup-link');
+views = await waitPageViews(pickupPage, 6);
+assert.deepEqual([views[5].page_location, views[5].nav_via], [`${kOrigin}/pickup/`, 'header']);
+await pickupPage.click('.pickup-links a[href="/"]');
+views = await waitPageViews(pickupPage, 7);
+assert.deepEqual([views[6].page_location, views[6].nav_via], [`${kOrigin}/`, 'link']);
+all = await events(pickupPage);
+assert.equal(named(all, 'gear_ready').length, 1, '歯車を作り直さない');
+assert.deepEqual(pageViews(all).filter(e => e.nav_via === 'landing').length, 1);
+assert.deepEqual(named(all, 'gear_leave').map(e => e.leave_method), ['header']);
+// えらんだ絵 → moment(link)、moment → 戻る(history)、えらんだ絵 → お店(link)、お店 → 歯車(link)、えらんだ絵 → 歯車(link)。
+assert.deepEqual(named(all, 'page_leave').map(e => e.leave_method), ['link', 'history', 'link', 'link', 'link']);
+assert.ok(await notReloaded());
+await pickupPage.close();
+
+// 16c) 横取りしないもの: 修飾キー付き、新しいタブ、ダウンロード、クエリ・# 付き、SPA で開けないパス、外のサイト。
+// 横取りしたかは、World の後に動く window の listener で defaultPrevented を見る(そこで止めて、読み込み直させない)。
+const linksMomentPage = await openPage();
+await linksMomentPage.goto(`${kOrigin}${kLinksMoment}`, { waitUntil: 'domcontentloaded' });
+await waitPageViews(linksMomentPage, 1);
+await linksMomentPage.waitForSelector('#l-shop');
+await linksMomentPage.evaluate(() => {
+  window.addEventListener('click', ev => { window.lastPrevented = ev.defaultPrevented; ev.preventDefault(); });
+});
+const intercepted = (id, init = {}) => linksMomentPage.evaluate((id, init) => {
+  window.lastPrevented = undefined;
+  document.getElementById(id).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...init }));
+  return window.lastPrevented;
+}, id, init);
+for (const [id, init] of [['l-ctrl', { ctrlKey: true }], ['l-ctrl', { metaKey: true }], ['l-ctrl', { shiftKey: true }],
+  ['l-ctrl', { altKey: true }], ['l-ctrl', { button: 1 }], ['l-blank', {}], ['l-download', {}], ['l-query', {}],
+  ['l-hash', {}], ['l-entity', {}], ['l-outside', {}]]) {
+  assert.equal(await intercepted(id, init), false, `${id} ${JSON.stringify(init)} は横取りしない`);
+}
+assert.equal(pageViews(await events(linksMomentPage)).length, 1);
+// 今いるページへのリンクは横取りするが、何もしない。
+assert.equal(await intercepted('l-self'), true);
+await settle(300);
+assert.equal(pageViews(await events(linksMomentPage)).length, 1);
+// 16d) : を %3A で書いた moment へのリンクも横取りする(サーバと同じく、%XX を戻してからパスを合わせる)。
+assert.equal(await intercepted('l-encoded'), true);
+views = await waitPageViews(linksMomentPage, 2);
+assert.deepEqual([views[1].page_location, views[1].page_title], [`${kOrigin}${kMoments[0]}`, pageTitle(kTitles[0])]);
+await linksMomentPage.goBack();
+await waitPageViews(linksMomentPage, 3);
+await linksMomentPage.waitForSelector('#l-unknown');
+// 16e) 知らない data-nav-via は link にして、console.warn を出す。
+assert.equal(await intercepted('l-unknown'), true);
+views = await waitPageViews(linksMomentPage, 4);
+assert.deepEqual([views[3].page_location, views[3].nav_via], [`${kOrigin}/about-us/`, 'link']);
+await linksMomentPage.close();
+assert.deepEqual(warnings.splice(0), ['Unknown data-nav-via="nonsense"; using "link".']);
+
+// 16f) .title の無い本文は、題がサイト名のままになるので console.warn を出す。
+const noTitle = await openPage();
+await noTitle.goto(`${kOrigin}${kNoTitleMoment}`, { waitUntil: 'domcontentloaded' });
+await waitPageViews(noTitle, 1);
+await noTitle.waitForFunction(() => document.querySelector('.content p') !== null);
+await settle(300);
+await noTitle.close();
+assert.deepEqual(warnings.splice(0), [`The body of ${kNoTitleMoment} has no .title; its page title stays the site title.`]);
+
+// 16g) SPA で開けないパスにシェルが返ってきたら(Route.ts とサーバのルートのずれ)、console.warn を出して歯車を開く。
+const unknownPath = await openPage();
+await unknownPath.goto(`${kOrigin}/unknown/`, { waitUntil: 'domcontentloaded' });
+views = await waitPageViews(unknownPath, 1);
+assert.equal(views[0].page_title, kSiteTitle);
+await unknownPath.close();
+assert.deepEqual(warnings.splice(0), ['omote cannot open /unknown/; opening the gear instead.']);
+
+// 16h) : を %3A で書いた moment の URL を開いても、moment を開く。URL は : の形にそろえ、SSR の <head> は残す。
+const encoded = await openPage();
+await encoded.goto(`${kOrigin}/2020/01/01/00%3A00%3A00/`, { waitUntil: 'domcontentloaded' });
+views = await waitPageViews(encoded, 1);
+assert.equal(views[0].page_title, pageTitle(kTitles[0]));
+await encoded.waitForSelector('.content .moment-title');
+assert.equal(await encoded.evaluate(() => location.pathname), kMoments[0]);
+assert.equal(await encoded.evaluate(() => document.head.querySelector('link[rel="canonical"]') !== null), true,
+  'SSR の <head> は、開いたページのものとして残す');
+await encoded.close();
+
 // 10) WebGL が使えなければ、fatal の exception だけを送る。
 const noGL = await openPage({ noWebGL: true });
 await noGL.goto(`${kOrigin}/`, { waitUntil: 'domcontentloaded' });
@@ -1005,6 +1151,9 @@ await internal.close();
 
 // 測定 ID が無いシェルなので、gtag.js は読み込まない(外へのリクエストは twemoji の画像だけ)。
 assert.deepEqual(outside.filter(href => !href.startsWith('https://cdnjs.cloudflare.com/ajax/libs/twemoji/')), []);
+
+// どのページの本文にも .title があり、ほかに予期しない console.warn も出ていない。
+assert.deepEqual(warnings, []);
 
 await browser.close();
 console.log('ok');

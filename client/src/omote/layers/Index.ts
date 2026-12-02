@@ -33,7 +33,6 @@ export default class Index extends Layer {
   private readonly tooltip_: HTMLDivElement;
   private readonly tooltipTitle_: HTMLDivElement;
   private readonly tooltipDate_: HTMLDivElement;
-  private readonly aboutUsLink_: HTMLElement;
   private loaded_: boolean;
   // gear_ready の起点(このレイヤを作った時刻)と、もう送ったか(送らないと決めたときも true)。
   private readonly createdAt_: number;
@@ -99,23 +98,6 @@ export default class Index extends Layer {
     this.tooltipDate_ = document.createElement('div');
     this.tooltipDate_.classList.add('date');
     this.tooltip_.appendChild(this.tooltipDate_);
-
-    this.aboutUsLink_ = this.element_.querySelector<HTMLElement>('#about-us-link')!;
-    this.aboutUsLink_.addEventListener('click', (e) => {
-      e.preventDefault();
-      this.endEngagement_('header');
-      world.openLayer('/about-us/', 'header');
-    });
-    this.element_.querySelector<HTMLElement>('#pickup-link')!.addEventListener('click', (e) => {
-      e.preventDefault();
-      this.endEngagement_('header');
-      world.openLayer('/pickup/', 'header');
-    });
-    this.element_.querySelector<HTMLElement>('#shop-link')!.addEventListener('click', (e) => {
-      e.preventDefault();
-      this.endEngagement_('header');
-      world.openLayer('/shop/', 'header');
-    });
 
     this.loaded_ = false;
     this.createdAt_ = performance.now();
@@ -238,9 +220,10 @@ export default class Index extends Layer {
     this.lastFrameTime_ = 0;
   }
 
-  override onDetached() {
-    // 見出しや moment から離れるときは、もう engagement を終えている。残るのは戻る・進む。
-    this.endEngagement_('history');
+  override onDetached(via: analytics.NavVia) {
+    // moment を開いたとき(via が gear)は、gear_leave を select_item より前に送るため、openMoment_ がもう
+    // engagement を終えている。そのときは、ここでは何もしない。
+    this.endEngagement_(gearLeaveMethodOf(via));
     document.removeEventListener('visibilitychange', this.visibilityListener_, false);
     // 歯車が出る前に別のページへ移ったら送らない。戻るまでの時間が load_ms に入ってしまう。
     this.readyReported_ = true;
@@ -471,7 +454,7 @@ export default class Index extends Layer {
 }
 
 const kHTMLSrc = `
-<div class="header">
+<div class="header" data-nav-via="header">
   <div class="title">
   <h1>妖精⊸ロケット</h1>
   季節の歯車
@@ -487,3 +470,16 @@ const kHTMLSrc = `
   </div>
 </div>
 `;
+
+// 歯車から移った遷移の、gear_leave の leave_method。
+function gearLeaveMethodOf(via: analytics.NavVia): analytics.GearLeaveMethod {
+  switch (via) {
+    case 'gear':
+      return 'select';
+    case 'header':
+    case 'history':
+      return via;
+    default:
+      return 'link';
+  }
+}

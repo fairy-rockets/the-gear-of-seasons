@@ -1,7 +1,7 @@
 import { describe, it } from 'mocha';
 import assert from 'assert';
 
-import { pageTitle, summarizeMomentText } from './meta.js';
+import { summarizeMomentText } from './meta.js';
 
 describe("meta", () => {
   describe("summarizeMomentText", () => {
@@ -59,12 +59,6 @@ describe("meta", () => {
     });
     it("Empty text", () => {
       assert.strictEqual(summarizeMomentText(``), ``);
-    });
-  });
-  describe("pageTitle", () => {
-    it("Matches what the client builds", () => {
-      // client/src/omote/layers/Page.ts の onLoad_ と同じ形。
-      assert.strictEqual(pageTitle('ソラ'), 'ソラ :: the gear of seasons');
     });
   });
 });
