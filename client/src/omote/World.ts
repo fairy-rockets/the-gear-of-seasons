@@ -12,7 +12,7 @@ import Index from './layers/Index';
 import MomentPage from './layers/MomentPage';
 import StaticPage from './layers/StaticPage';
 import * as analytics from './Analytics';
-import { Route, routeOf } from './Route';
+import { Route, decodedPath, routeOf } from './Route';
 
 export default class World {
   private readonly canvas_ : HTMLCanvasElement;
@@ -56,7 +56,8 @@ export default class World {
     this.cursor_ = false;
     this.canvas_.style.cursor = 'default';
 
-    this.initialPath_ = location.pathname;
+    // レイヤの path(routeOf がそろえた、%XX を戻した形)と比べるので、同じ形にする。
+    this.initialPath_ = decodedPath(location.pathname) ?? location.pathname;
     this.siteTitle_ = document.body.dataset['siteTitle'] ?? document.title;
     this.ssrHead_ = Array.from(document.head.querySelectorAll(
       'meta[property^="og:"], meta[name^="twitter:"], meta[name="description"], link[rel="canonical"]'
@@ -363,8 +364,8 @@ export default class World {
       return;
     }
     ev.preventDefault();
-    const cnt = ev.state;
-    const path = location.pathname;
+    // レイヤの path(%XX を戻した形)と比べる。
+    const path = decodedPath(location.pathname) ?? location.pathname;
     const current = this.layers_[this.layers_.length-1];
     if (current.path === path) {
       return;
@@ -384,7 +385,7 @@ export default class World {
       return;
     }
     // 戻る・進む先は、この World が積んだ(routeOf で開けた)パスなので null にはならない。
-    this.pushLayer_(this.createLayer_(routeOf(path)!), 'history');
+    this.pushLayer_(this.createLayer_(routeOf(location.pathname)!), 'history');
     this.showTop_('history');
   }
 

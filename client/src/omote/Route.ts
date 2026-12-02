@@ -20,8 +20,28 @@ const kStaticBodyURLs: ReadonlyMap<string, string> = new Map([
 
 const kMomentPath = /^\/[0-9]{4}\/[0-9]{2}\/[0-9]{2}\/[0-9]{2}:[0-9]{2}:[0-9]{2}\/$/;
 
-/** path(クエリと # を除いたもの)のルート。SPA で開けないパス(/entity/... など)なら null。 */
-export function routeOf(path: string): Route | null {
+/**
+ * path(location.pathname のように、クエリと # を除いたもの)の、%XX を戻した形。セグメントごとに戻す
+ * (decodeURI は : の %3A を戻さない)。サーバ(find-my-way)も戻してからルートに合わせるので、
+ * /2020/01/01/00%3A00%3A00/ も moment になる。戻せない形なら null。
+ */
+export function decodedPath(path: string): string | null {
+  try {
+    return path.split('/').map(decodeURIComponent).join('/');
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * path(クエリと # を除いたもの)のルート。SPA で開けないパス(/entity/... など)なら null。
+ * route の path は、%XX を戻した形にそろえる。
+ */
+export function routeOf(encodedPath: string): Route | null {
+  const path = decodedPath(encodedPath);
+  if (path === null) {
+    return null;
+  }
   if (path === '/') {
     return { kind: 'gear' };
   }

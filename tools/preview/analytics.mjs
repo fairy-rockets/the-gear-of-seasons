@@ -143,6 +143,7 @@ const kLinksBody = `<div class="moment-info"><h1 class="moment-title title">り�
 <a id="l-entity" href="/entity/abc">元ファイル</a>
 <a id="l-outside" href="https://example.com/shop/">外のサイト</a>
 <a id="l-self" href="${kLinksMoment}">このページ</a>
+<a id="l-encoded" href="/2020/01/01/00%3A00%3A00/">: を %3A で書いた moment</a>
 <span data-nav-via="nonsense"><a id="l-unknown" href="/about-us/">About us(知らない data-nav-via)</a></span></p>`;
 
 const kRandom = kMoments.map((path, i) => ({
@@ -1067,6 +1068,7 @@ await linkPage.evaluate(() => {
   window.addEventListener('click', ev => { window.lastPrevented = ev.defaultPrevented; ev.preventDefault(); });
 });
 const intercepted = (id, init = {}) => linkPage.evaluate((id, init) => {
+  window.lastPrevented = undefined;
   document.getElementById(id).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...init }));
   return window.lastPrevented;
 }, id, init);
@@ -1080,14 +1082,21 @@ assert.equal(pageViews(await events(linkPage)).length, 1);
 assert.equal(await intercepted('l-self'), true);
 await settle(300);
 assert.equal(pageViews(await events(linkPage)).length, 1);
-// 16d) 知らない data-nav-via は link にして、console.warn を出す。
-assert.equal(await intercepted('l-unknown'), true);
+// 16d) : を %3A で書いた moment へのリンクも横取りする(サーバと同じく、%XX を戻してからパスを合わせる)。
+assert.equal(await intercepted('l-encoded'), true);
 views = await waitPageViews(linkPage, 2);
-assert.deepEqual([views[1].page_location, views[1].nav_via], [`${kOrigin}/about-us/`, 'link']);
+assert.deepEqual([views[1].page_location, views[1].page_title], [`${kOrigin}${kMoments[0]}`, pageTitle(kTitles[0])]);
+await linkPage.goBack();
+await waitPageViews(linkPage, 3);
+await linkPage.waitForSelector('#l-unknown');
+// 16e) 知らない data-nav-via は link にして、console.warn を出す。
+assert.equal(await intercepted('l-unknown'), true);
+views = await waitPageViews(linkPage, 4);
+assert.deepEqual([views[3].page_location, views[3].nav_via], [`${kOrigin}/about-us/`, 'link']);
 await linkPage.close();
 assert.deepEqual(warnings.splice(0), ['Unknown data-nav-via="nonsense"; using "link".']);
 
-// 16e) .title の無い本文は、題がサイト名のままになるので console.warn を出す。
+// 16f) .title の無い本文は、題がサイト名のままになるので console.warn を出す。
 const noTitle = await openPage();
 await noTitle.goto(`${kOrigin}${kNoTitleMoment}`, { waitUntil: 'domcontentloaded' });
 await waitPageViews(noTitle, 1);
@@ -1096,13 +1105,24 @@ await settle(300);
 await noTitle.close();
 assert.deepEqual(warnings.splice(0), [`The body of ${kNoTitleMoment} has no .title; its page title stays the site title.`]);
 
-// 16f) SPA で開けないパスにシェルが返ってきたら(Route.ts とサーバのルートのずれ)、console.warn を出して歯車を開く。
+// 16g) SPA で開けないパスにシェルが返ってきたら(Route.ts とサーバのルートのずれ)、console.warn を出して歯車を開く。
 const unknownPath = await openPage();
 await unknownPath.goto(`${kOrigin}/unknown/`, { waitUntil: 'domcontentloaded' });
 views = await waitPageViews(unknownPath, 1);
 assert.equal(views[0].page_title, kSiteTitle);
 await unknownPath.close();
 assert.deepEqual(warnings.splice(0), ['omote cannot open /unknown/; opening the gear instead.']);
+
+// 16h) : を %3A で書いた moment の URL を開いても、moment を開く。URL は : の形にそろえ、SSR の <head> は残す。
+const encoded = await openPage();
+await encoded.goto(`${kOrigin}/2020/01/01/00%3A00%3A00/`, { waitUntil: 'domcontentloaded' });
+views = await waitPageViews(encoded, 1);
+assert.equal(views[0].page_title, pageTitle(kTitles[0]));
+await encoded.waitForSelector('.content .moment-title');
+assert.equal(await encoded.evaluate(() => location.pathname), kMoments[0]);
+assert.equal(await encoded.evaluate(() => document.head.querySelector('link[rel="canonical"]') !== null), true,
+  'SSR の <head> は、開いたページのものとして残す');
+await encoded.close();
 
 // 10) WebGL が使えなければ、fatal の exception だけを送る。
 const noGL = await openPage({ noWebGL: true });
