@@ -12,6 +12,7 @@ import Index from './layers/Index';
 import MomentPage from './layers/MomentPage';
 import StaticPage from './layers/StaticPage';
 import * as analytics from './Analytics';
+import { Route, routeOf } from './Route';
 
 export default class World {
   private readonly canvas_ : HTMLCanvasElement;
@@ -64,6 +65,9 @@ export default class World {
     this.pendingVia_ = null;
 
     window.onpopstate = this.onPopState_.bind(this);
+    // サイトの中のリンクは、ここで 1 か所で SPA の遷移にする。要素のハンドラ(閉じるボタンなど)が
+    // 先に動くよう、伝わってくる側(bubble)で受ける。
+    document.addEventListener('click', this.onClick_.bind(this), false);
   }
 
   public start() {
@@ -122,16 +126,6 @@ export default class World {
     }
 
     gl.flush();
-  }
-  destroy() {
-    while(this.layers_.length > 0) {
-      const layer: Layer = this.layers_.pop()!;
-      layer.onDetached();
-      layer.destroy();
-    }
-    
-    this.gear_.destroy();
-    this.bg_.destroy();
   }
   /****************************************************************************
    *                              Getter/Setter                               *
@@ -228,33 +222,71 @@ export default class World {
   openLandingLayer() {
     // pushLayer の replaceState でクエリが消える前に読む。
     const landing: Landing = { href: location.href, title: document.title };
-    this.pushLayer(this.createLayer_(location.pathname, landing), 'landing');
+    let route = routeOf(location.pathname);
+    if (route === null) {
+      // サーバがシェルを返すのに、client が開けないパス。Route.ts をサーバのルートに合わせること。
+      console.warn(`omote cannot open ${location.pathname}; opening the gear instead.`);
+      route = { kind: 'gear' };
+    }
+    this.pushLayer(this.createLayer_(route, landing), 'landing');
   }
 
+  /** path のページを開く。SPA で開けないパス(routeOf が null)なら例外を投げる。 */
   openLayer(path: string, via: analytics.NavVia) {
-    this.pushLayer(this.createLayer_(path), via);
+    const route = routeOf(path);
+    if (route === null) {
+      throw new Error(`omote cannot open ${path}.`);
+    }
+    this.pushLayer(this.createLayer_(route), via);
   }
 
-  private createLayer_(path: string, landing?: Landing): Layer {
-    if (path === '/') {
-      return new Index(this, landing);
-    } else if (path.startsWith('/about-us/')) {
-      const content = StaticPage.fetchBody('/static/about-us.html');
-      return new StaticPage(this, '/about-us/', content, landing);
-    } else if (path.startsWith('/pickup/')) {
-      const content = StaticPage.fetchBody('/pickup/body');
-      return new StaticPage(this, '/pickup/', content, landing);
-    } else if (path.startsWith('/shop/')) {
-      const content = StaticPage.fetchBody('/static/shop.html');
-      return new StaticPage(this, '/shop/', content, landing);
-    } else {
-      const content = MomentPage.fetchBody(`/moment${path}`);
-      return new MomentPage(this, path, content, landing);
+  private createLayer_(route: Route, landing?: Landing): Layer {
+    switch (route.kind) {
+      case 'gear':
+        return new Index(this, landing);
+      case 'static':
+        return new StaticPage(this, route.path, StaticPage.fetchBody(route.bodyURL), landing);
+      case 'moment':
+        return new MomentPage(this, route.path, MomentPage.fetchBody(route.bodyURL), landing);
     }
   }
 
+  // サイトの中のリンクを、ページの読み込み直しではなく SPA の遷移にする。SPA で開けないものと、
+  // ブラウザに任せるべきもの(新しいタブ、ダウンロード、修飾キー付きのクリックなど)は横取りしない。
+  private onClick_(ev: MouseEvent) {
+    if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) {
+      return;
+    }
+    const link = ev.target instanceof Element ? ev.target.closest('a[href]') : null;
+    if (!(link instanceof HTMLAnchorElement)) {
+      return;
+    }
+    if ((link.target !== '' && link.target !== '_self') || link.hasAttribute('download')) {
+      return;
+    }
+    const url = new URL(link.href);
+    if (url.origin !== location.origin || url.search !== '' || url.hash !== '') {
+      return;
+    }
+    const route = routeOf(url.pathname);
+    if (route === null) {
+      return;
+    }
+    ev.preventDefault();
+    const via = navViaOfLink(link);
+    if (route.kind === 'gear') {
+      this.openTop(via);
+      return;
+    }
+    // 今いるページへのリンクなら何もしない。
+    if (this.layers_[this.layers_.length-1].path === route.path) {
+      return;
+    }
+    this.pushLayer(this.createLayer_(route), via);
+  }
+
   pushLayer(next: Layer, via: analytics.NavVia) {
-    this.pushLayer_(next);
+    this.pushLayer_(next, via);
     const layers = this.layers_;
     const state = history.state;
     const emptyState = state === null || state === undefined;
@@ -266,11 +298,12 @@ export default class World {
     this.showTop_(via);
   }
 
-  pushLayer_(next: Layer) {
+  // via は、今の最上位から移る遷移(onDetached に渡す)。
+  private pushLayer_(next: Layer, via: analytics.NavVia) {
     const layers = this.layers_;
     if (layers.length > 0) {
       const current = layers[layers.length-1];
-      current.onDetached();
+      current.onDetached(via);
       document.body.removeChild(current.element);
     }
     layers.push(next);
@@ -296,7 +329,7 @@ export default class World {
     if (idx === layers.length-1) {
       return;
     }
-    this.popLayersTo_(idx+1);
+    this.popLayersTo_(idx+1, via);
     history.pushState((history.state ?? 0)+1, '', '/');
     this.showTop_(via);
   }
@@ -306,13 +339,13 @@ export default class World {
    * 途中のレイヤは付け直さない(onAttached を呼ばない)。最上位になったときの処理(engagement を
    * 始めるなど)を、見られていないレイヤでしてしまうため。最上位でないレイヤは document から外れている。
    */
-  private popLayersTo_(length: number) {
+  private popLayersTo_(length: number, via: analytics.NavVia) {
     const layers = this.layers_;
     if (length < 1 || layers.length <= length) {
       throw new Error(`Cannot pop a layer stack of length ${layers.length} down to ${length}.`);
     }
     const current = layers.pop()!;
-    current.onDetached();
+    current.onDetached(via);
     document.body.removeChild(current.element);
     current.destroy();
     while (layers.length > length) {
@@ -346,11 +379,12 @@ export default class World {
     if (idx >= 0) {
       // 戻り先のレイヤは作り直さずにそのまま使う(Index なら歯車の回転位置が残る)。
       // 最上位が戻り先なら上で return しているので、戻り先は最上位より下にある。
-      this.popLayersTo_(idx+1);
+      this.popLayersTo_(idx+1, 'history');
       this.showTop_('history');
       return;
     }
-    this.pushLayer_(this.createLayer_(path));
+    // 戻る・進む先は、この World が積んだ(routeOf で開けた)パスなので null にはならない。
+    this.pushLayer_(this.createLayer_(routeOf(path)!), 'history');
     this.showTop_('history');
   }
 
@@ -428,4 +462,19 @@ export default class World {
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
     return new ArrayBuffer(gl, buff, elemSize, data.length);
   }
+}
+
+// リンクの nav_via。リンクか、それを囲む要素の data-nav-via から読む。書いていなければ link。
+function navViaOfLink(link: HTMLAnchorElement): analytics.NavVia {
+  const holder = link.closest<HTMLElement>('[data-nav-via]');
+  if (holder === null) {
+    return 'link';
+  }
+  const value = holder.dataset['navVia'] ?? '';
+  const via = analytics.navViaOf(value);
+  if (via === null) {
+    console.warn(`Unknown data-nav-via="${value}"; using "link".`);
+    return 'link';
+  }
+  return via;
 }

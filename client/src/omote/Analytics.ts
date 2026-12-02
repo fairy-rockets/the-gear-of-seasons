@@ -18,7 +18,7 @@ declare global {
 /**
  * そのページにどうやって来たか。page_view の nav_via に入れる。
  *
- * - landing: URL を開いた(リロードと、ページを読み込み直すリンクを含む)
+ * - landing: URL を開いた(外から来た、リロード)
  * - history: ブラウザの戻る・進む
  * - gear: 歯車の moment をクリック・タップした
  * - header: 歯車の上の About us・えらんだ絵・お店
@@ -27,18 +27,30 @@ declare global {
  * - footer_link: moment の下の「えらんだ絵をみる」「お店」
  * - close_button: ページ右上の × ボタン
  * - backdrop: ページの外(歯車の canvas)をクリックして閉じた
+ * - link: そのほかのサイトの中のリンク(pickup・shop のリンク、本文の中のリンクなど)
+ *
+ * サイトの中のリンクは、リンクか、それを囲む要素の data-nav-via 属性に、この値を書く(World がリンクを
+ * 横取りするときに読む)。書いていなければ link。
  */
-export type NavVia =
-  | 'landing'
-  | 'history'
-  | 'gear'
-  | 'header'
-  | 'footer_prev'
-  | 'footer_next'
-  | 'footer_gear'
-  | 'footer_link'
-  | 'close_button'
-  | 'backdrop';
+export const kNavVias = [
+  'landing',
+  'history',
+  'gear',
+  'header',
+  'footer_prev',
+  'footer_next',
+  'footer_gear',
+  'footer_link',
+  'close_button',
+  'backdrop',
+  'link',
+] as const;
+export type NavVia = typeof kNavVias[number];
+
+/** data-nav-via 属性の値の NavVia。知らない値なら null。 */
+export function navViaOf(value: string): NavVia | null {
+  return (kNavVias as readonly string[]).includes(value) ? value as NavVia : null;
+}
 
 let lastLocation: string | null = null;
 
@@ -147,9 +159,10 @@ export type RotateInput = PointerInput | 'wheel';
  * - select: 歯車の moment を開いた
  * - header: 歯車の上の About us・えらんだ絵・お店
  * - history: ブラウザの戻る・進む
+ * - link: そのほかのサイトの中のリンク(NavVia の link)
  * - hidden: タブが隠れた(戻ってきたら、その後の分は次の gear_leave に入る)
  */
-export type GearLeaveMethod = 'select' | 'header' | 'history' | 'hidden';
+export type GearLeaveMethod = 'select' | 'header' | 'history' | 'link' | 'hidden';
 
 /** gear_leave 1 件分。歯車の engagement 1 回分(GearEngagement)の要約。 */
 export type GearEngagementSummary = {
@@ -194,18 +207,10 @@ export function viewMoment(moment: MomentItem, via: NavVia) {
 }
 
 /**
- * ページを離れた手段(page_leave の leave_method)。そのページから移った遷移の NavVia か、
- * タブが隠れた(hidden。戻ってきたら、その後の分は次の page_leave に入る)。
+ * ページを離れた手段(page_leave の leave_method)。そのページから移った遷移の NavVia(World が
+ * onDetached に渡す)か、タブが隠れた(hidden。戻ってきたら、その後の分は次の page_leave に入る)。
  */
-export type PageLeaveMethod =
-  | 'history'
-  | 'footer_prev'
-  | 'footer_next'
-  | 'footer_gear'
-  | 'footer_link'
-  | 'close_button'
-  | 'backdrop'
-  | 'hidden';
+export type PageLeaveMethod = NavVia | 'hidden';
 
 /** page_leave 1 件分。ページの engagement 1 回分(PageEngagement)の要約。 */
 export type PageEngagementSummary = {

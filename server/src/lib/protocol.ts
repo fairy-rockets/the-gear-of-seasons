@@ -1,4 +1,10 @@
 
+// omote のページの題(<title> と page_view の page_title)。サーバが SSR するとき(lib/meta.ts)と、
+// client が本文の .title から作るとき(omote/layers/Page.ts)で同じ形にするため、ここに置く。
+export function pageTitle(title: string): string {
+  return `${title} :: the gear of seasons`;
+}
+
 // draft は ura でだけ見える。omote に出るのは published だけ。
 export type MomentStatus = 'draft' | 'published';
 

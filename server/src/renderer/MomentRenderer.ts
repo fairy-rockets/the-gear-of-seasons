@@ -19,20 +19,20 @@ class MomentRenderer {
   // DBを触らない純関数。moment ページ下部の「まえ/つぎ/歯車にもどる」＋動線リンクを組み立てる。
   static renderNavigationFooter(prev: MomentSummary | null, next: MomentSummary | null): string {
     const prevLink = (prev !== null && prev.timestamp !== undefined)
-      ? `<a class="moment-footer-prev" href="${escapeAttribute(formatMomentPath(prev.timestamp))}" title="${escapeAttribute(prev.title)}">← まえの絵</a>`
+      ? `<a class="moment-footer-prev" data-nav-via="footer_prev" href="${escapeAttribute(formatMomentPath(prev.timestamp))}" title="${escapeAttribute(prev.title)}">← まえの絵</a>`
       : `<span class="moment-footer-prev disabled">← まえの絵</span>`;
     const nextLink = (next !== null && next.timestamp !== undefined)
-      ? `<a class="moment-footer-next" href="${escapeAttribute(formatMomentPath(next.timestamp))}" title="${escapeAttribute(next.title)}">つぎの絵 →</a>`
+      ? `<a class="moment-footer-next" data-nav-via="footer_next" href="${escapeAttribute(formatMomentPath(next.timestamp))}" title="${escapeAttribute(next.title)}">つぎの絵 →</a>`
       : `<span class="moment-footer-next disabled">つぎの絵 →</span>`;
     return `
 <hr>
 <div class="moment-footer">
   <nav class="moment-footer-nav">
     ${prevLink}
-    <a class="moment-footer-gear" href="/">歯車にもどる</a>
+    <a class="moment-footer-gear" data-nav-via="footer_gear" href="/">歯車にもどる</a>
     ${nextLink}
   </nav>
-  <nav class="moment-footer-links">
+  <nav class="moment-footer-links" data-nav-via="footer_link">
     <a href="/pickup/">🏮 えらんだ絵をみる</a>
     <span class="moment-footer-sep">・</span>
     <a href="/shop/">お店</a>

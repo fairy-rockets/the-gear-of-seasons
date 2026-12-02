@@ -76,6 +76,10 @@ export default abstract class Layer {
   }
   abstract render(time: number, matWorld: mat4): void;
   abstract onAttached(): void;
-  abstract onDetached(): void;
+  /**
+   * 最上位でなくなった(document から外れた)。via は、そのとき移った先への遷移(戻る・進むなら history)。
+   * engagement を終えるときの leave_method にする。
+   */
+  abstract onDetached(via: analytics.NavVia): void;
   abstract destroy(): void;
 }

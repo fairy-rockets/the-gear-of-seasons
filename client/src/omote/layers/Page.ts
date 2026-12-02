@@ -4,6 +4,7 @@ import { mat4 } from 'gl-matrix';
 import twemoji from 'twemoji';
 import { kEmojiURLBase } from '../../constant';
 import * as analytics from '../Analytics';
+import { pageTitle } from '../../protocol';
 import PageEngagement from '../PageEngagement';
 import ScrollDepthTracker from '../ScrollDepthTracker';
 import MediaPlaybackTracker from '../MediaPlaybackTracker';
@@ -41,6 +42,8 @@ export default abstract class Page extends Layer {
   private mediaPlayback_: MediaPlaybackTracker | null;
   // この表示で、本文の YouTube の動画の再生を mediaPlayback_ に伝える。mediaPlayback_ と同じ時点で作り、離れたら終える。
   private youTubePlaybackSource_: YouTubePlaybackSource | null;
+  // 離れたときの本文のスクロール位置。document から外れると 0 に戻るので、付け直したときに戻す。
+  private scrollTopOnDetach_: number;
   constructor(world: World, path: string, contentPromise: Promise<string>, landing?: Landing) {
     super(world, path, landing);
 
@@ -57,14 +60,8 @@ export default abstract class Page extends Layer {
     this.closeButton_.innerHTML = kCloseButtonSrc;
     this.contentWrapper_.appendChild(this.closeButton_);
 
-    this.closeButtonListener_ = () => {
-      this.endEngagement_('close_button');
-      this.world.openTop('close_button');
-    };
-    this.backdropListener_ = () => {
-      this.endEngagement_('backdrop');
-      this.world.openTop('backdrop');
-    };
+    this.closeButtonListener_ = () => this.world.openTop('close_button');
+    this.backdropListener_ = () => this.world.openTop('backdrop');
     this.visibilityListener_ = this.onVisibilityChange_.bind(this);
     this.bodyState_ = 'loading';
     this.contentTitle_ = null;
@@ -73,6 +70,7 @@ export default abstract class Page extends Layer {
     this.scrollDepth_ = null;
     this.mediaPlayback_ = null;
     this.youTubePlaybackSource_ = null;
+    this.scrollTopOnDetach_ = 0;
 
     // タッチでも確実に閉じられるよう click を使う(合成 click が発火する)。
     this.closeButton_.addEventListener('click', this.closeButtonListener_, false);
@@ -107,13 +105,11 @@ export default abstract class Page extends Layer {
   }
 
   /**
-   * サーバが SSR した <title> と同じ形にすること(server/src/lib/meta.ts の pageTitle)。
+   * 本文の題から、サーバが SSR する <title> と同じ組み立て(protocol.ts の pageTitle)で作る。
    * 本文の題が分かるまでは、landing なら SSR の題、そうでなければサイト名(Layer が決める)。
    */
-  // TODO: 同じ組み立てをサーバとクライアントで二重に持っている。増えてきたら
-  // protocol.ts のように共有する場所へ移すか考える。
   override get title(): string {
-    return this.contentTitle_ === null ? this.title_ : `${this.contentTitle_} :: the gear of seasons`;
+    return this.contentTitle_ === null ? this.title_ : pageTitle(this.contentTitle_);
   }
 
   // landing なら SSR の題がもう正しい。そうでなければ本文の .title から決まる。
@@ -133,9 +129,13 @@ export default abstract class Page extends Layer {
     this.content_.innerHTML = body;
 
     // twemoji.parse より前に読む。後だと絵文字が <img> になり、textContent から消える。
+    // omote のページの本文には、どれも .title がある(page_view の page_title になる)。無ければ、題は
+    // サイト名のままになるので知らせる。
     const titles = this.content_.getElementsByClassName("title");
     if(titles.length > 0) {
       this.contentTitle_ = titles[0].textContent ?? "";
+    } else {
+      console.warn(`The body of ${this.path} has no .title; its page title stays the site title.`);
     }
 
     twemoji.parse(this.content_, { base: kEmojiURLBase });
@@ -152,54 +152,12 @@ export default abstract class Page extends Layer {
       p.removeChild(src);
     }
 
-    this.setupFooter_();
     this.bodyState_ = 'shown';
     // 最上位なら、ここで page_view が送られ、続けて onPageViewSent で見せ始める。
     this.world.notifyLoaded(this);
     // landing では page_view が本文より先に送られているので、ここで見せ始める。
     if(this.pageViewVia_ !== null && this.scrollDepth_ === null) {
       this.startViewing_(this.pageViewVia_);
-    }
-  }
-
-  // moment 本文の末尾に付く .moment-footer（無ければ何もしない。about-us 等はフッター無し）
-  private setupFooter_() {
-    const gearLink = this.content_.querySelector<HTMLAnchorElement>('.moment-footer-gear');
-    if(gearLink) {
-      gearLink.addEventListener('click', (ev) => {
-        ev.preventDefault();
-        this.endEngagement_('footer_gear');
-        this.world.openTop('footer_gear');
-      });
-    }
-
-    const prevLink = this.content_.querySelector<HTMLAnchorElement>('a.moment-footer-prev');
-    if(prevLink) {
-      prevLink.addEventListener('click', (ev) => {
-        ev.preventDefault();
-        this.endEngagement_('footer_prev');
-        this.world.openLayer(prevLink.getAttribute('href')!, 'footer_prev');
-      });
-    }
-
-    const nextLink = this.content_.querySelector<HTMLAnchorElement>('a.moment-footer-next');
-    if(nextLink) {
-      nextLink.addEventListener('click', (ev) => {
-        ev.preventDefault();
-        this.endEngagement_('footer_next');
-        this.world.openLayer(nextLink.getAttribute('href')!, 'footer_next');
-      });
-    }
-
-    const links = this.content_.querySelector<HTMLElement>('.moment-footer-links');
-    if(links) {
-      for(const a of Array.from(links.querySelectorAll<HTMLAnchorElement>('a'))) {
-        a.addEventListener('click', (ev) => {
-          ev.preventDefault();
-          this.endEngagement_('footer_link');
-          this.world.openLayer(a.getAttribute('href')!, 'footer_link');
-        });
-      }
     }
   }
 
@@ -231,13 +189,14 @@ export default abstract class Page extends Layer {
   }
 
   onAttached() {
+    this.content_.scrollTop = this.scrollTopOnDetach_;
     this.world.canvas.addEventListener('mouseup', this.backdropListener_, false);
     document.addEventListener('visibilitychange', this.visibilityListener_, false);
   }
 
-  onDetached() {
-    // 閉じる・背景・フッターのリンクで離れるときは、もう engagement を終えている。残るのは戻る・進む。
-    this.endEngagement_('history');
+  onDetached(via: analytics.NavVia) {
+    this.scrollTopOnDetach_ = this.content_.scrollTop;
+    this.endEngagement_(via);
     // 次の表示では、page_view からまた数える。
     this.pageViewVia_ = null;
     this.scrollDepth_ = null;

@@ -23,9 +23,11 @@ describe("MomentRenderer.renderNavigationFooter", () => {
       status: 'published',
     };
     const html = MomentRenderer.renderNavigationFooter(prev, next);
-    assert.ok(html.includes('<a class="moment-footer-prev" href="/2020/01/01/00:00:00/" title="まえの絵">← まえの絵</a>'));
-    assert.ok(html.includes('<a class="moment-footer-next" href="/2020/01/03/00:00:00/" title="つぎの絵">つぎの絵 →</a>'));
-    assert.ok(html.includes('<a class="moment-footer-gear" href="/">歯車にもどる</a>'));
+    assert.ok(html.includes('<a class="moment-footer-prev" data-nav-via="footer_prev" href="/2020/01/01/00:00:00/" title="まえの絵">← まえの絵</a>'));
+    assert.ok(html.includes('<a class="moment-footer-next" data-nav-via="footer_next" href="/2020/01/03/00:00:00/" title="つぎの絵">つぎの絵 →</a>'));
+    assert.ok(html.includes('<a class="moment-footer-gear" data-nav-via="footer_gear" href="/">歯車にもどる</a>'));
+    // omote の World は、リンクを横取りするときに data-nav-via を nav_via にする(client/src/omote/Analytics.ts の NavVia)。
+    assert.ok(html.includes('<nav class="moment-footer-links" data-nav-via="footer_link">'));
     assert.ok(html.includes('<a href="/pickup/">🏮 えらんだ絵をみる</a>'));
     assert.ok(html.includes('<a href="/shop/">お店</a>'));
   });
