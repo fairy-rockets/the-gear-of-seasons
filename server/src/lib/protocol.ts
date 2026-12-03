@@ -107,6 +107,9 @@ export namespace Moment {
       body: string;
     };
   }
+  export namespace Preview {
+    export type Request = Omit<Save.Request, 'originalDate' | 'subjectMonthDay'>;
+  }
   export namespace Search {
     export type Response = {
       angle: number;

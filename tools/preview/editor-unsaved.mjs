@@ -51,7 +51,10 @@ page.on('request', async request => {
     internalLoads[path]++;
     return request.respond({ status: 404, headers: { 'Cache-Control': 'no-store' } });
   }
-  if (path === '/preview') return request.respond({ body: previewBody });
+  if (path === '/preview') {
+    assert.equal(Object.hasOwn(JSON.parse(request.postData()), 'subjectMonthDay'), false);
+    return request.respond({ body: previewBody });
+  }
   if (path.endsWith('/1f436.png')) return request.respond({ status: 404 });
   if (path.endsWith('/1f431.png')) return request.respond({ contentType: 'image/svg+xml',
     body: '<svg xmlns="http://www.w3.org/2000/svg"/>' });

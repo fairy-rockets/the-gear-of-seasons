@@ -201,16 +201,25 @@ describe("ura は下書きも扱う", () => {
     assert.match(r.body as string, /id="subject-month-day"[^>]*value="08\/15"/);
   });
 
-  it("SAVE とプレビューは題材の月日の省略・不正値を拒否する", async () => {
-    const shelf = new StubShelf().asShelf();
-    const save = await SaveController.create(shelf);
-    const preview = await PreviewController.create(shelf);
-    for (const body of [{}, { subjectMonthDay: '04-31' }, { subjectMonthDay: '8-15' }, { subjectMonthDay: 815 }]) {
-      for (const controller of [save, preview]) {
-        const r = await call(controller.handle.bind(controller), { body });
-        assert.strictEqual(r.statusCode, 400);
-        assert.match(r.body.message, /題材の月日/);
-      }
+  it("題材の月日を省略した場合や値が不正な場合でも、本文をプレビューできる", async () => {
+    const preview = await PreviewController.create(new StubShelf().asShelf());
+    const moment: protocol.Moment.Preview.Request = {
+      title: '題', date: null, author: '作者', text: '本文プレビュー用',
+      status: 'draft', tier: 'normal', series: [], intent: null,
+    };
+    for (const field of [{}, { subjectMonthDay: '8/' }, { subjectMonthDay: '04-31' }]) {
+      const r = await call(preview.handle.bind(preview), { body: { ...moment, ...field } });
+      assert.strictEqual(r.statusCode, 200);
+      assert.match(r.body as string, /本文プレビュー用/);
+    }
+  });
+
+  it("SAVE は題材の月日の省略・不正値を拒否する", async () => {
+    const save = await SaveController.create(new StubShelf().asShelf());
+    for (const body of [{}, { subjectMonthDay: '8/' }, { subjectMonthDay: '04-31' }, { subjectMonthDay: '8-15' }, { subjectMonthDay: 815 }]) {
+      const r = await call(save.handle.bind(save), { body });
+      assert.strictEqual(r.statusCode, 400);
+      assert.match(r.body.message, /題材の月日/);
     }
   });
 

@@ -152,12 +152,10 @@ export default class Editor {
     return { title: this.title_.value, body: this.text_.value };
   }
 
-  private makeMoment_(): protocol.Moment.Save.Request {
+  private momentFields_(): protocol.Moment.Preview.Request {
     return {
       title: this.title_.value,
-      originalDate: this.originalDate(),
       date: this.date_.value.length > 0 ? this.date_.value : null,
-      subjectMonthDay: subjectMonthDayForRequest(this.subjectMonthDay_.value),
       author: this.author_.value,
       text: this.text_.value,
       status: this.status_.value as protocol.MomentStatus,
@@ -175,7 +173,11 @@ export default class Editor {
     }
     const submitted = this.formValues_();
     this.changeId_ = null;
-    const moment = this.makeMoment_();
+    const moment: protocol.Moment.Save.Request = {
+      ...this.momentFields_(),
+      originalDate: this.originalDate(),
+      subjectMonthDay: subjectMonthDayForRequest(this.subjectMonthDay_.value),
+    };
     let result: protocol.Moment.Save.Response;
     this.setBusy_(true);
     try {
@@ -261,7 +263,7 @@ export default class Editor {
 
   private async executePreviewUpdate_() {
     this.changeId_ = null;
-    const moment = this.makeMoment_();
+    const moment = this.momentFields_();
     let body: string;
     try {
       const r = await fetch('/preview', {
