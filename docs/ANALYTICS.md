@@ -112,7 +112,7 @@ omote sends Google Analytics 4 events through `client/src/omote/Analytics.ts`, w
   SPA since it watches clicks on the document. omote sends nothing of its own
   for them, so keep that setting on.
 - Turn off in the GA admin the enhanced measurement that overlaps omote's
-  events. The steps for production are in #120.
+  events (`kEnhancedMeasurement` in `tools/ga4-admin/definitions.mjs`).
   - "Page changes based on browser history events": with it on, every SPA
     transition is counted twice.
   - "Video engagement": it picks up the YouTube embeds (they have
@@ -141,7 +141,11 @@ omote sends Google Analytics 4 events through `client/src/omote/Analytics.ts`, w
   the same) is named as such in the pull request.
 - The script fails on any `console.warn` from omote, so a page body without a
   `.title` or an unknown `data-nav-via` is caught.
-- A pull request that adds parameters lists the ones to register as custom
-  definitions in GA (dimensions and metrics), and adds them to #120. What only
-  production can show (DebugView, reports, enhanced measurement) is listed
-  there as a human check too.
+- The custom definitions to register in GA (dimensions and metrics) are listed
+  in `tools/ga4-admin/definitions.mjs`. A pull request that adds or renames
+  parameters changes that list. `tools/ga4-admin/run.sh` compares the list and
+  enhanced measurement with the GA property through the Admin API and, with
+  `--apply`, registers what is missing (see `tools/ga4-admin/README.md`). Data
+  filters are not in the Admin API and are set in the GA admin.
+- What only production can show (DebugView, reports) is listed in #120 as a
+  human check.

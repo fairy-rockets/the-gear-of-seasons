@@ -1,7 +1,8 @@
 # tools
 
-失われた画像を探して戻すための道具立て(`preview/` と `sync-from-prod.sh` を除く)。
+失われた画像を探して戻すための道具立て(`preview/`・`ga4-admin/`・`sync-from-prod.sh` を除く)。
 `preview/` は見た目を確かめるためのスクリーンショットの道具で、[`preview/README.md`](./preview/README.md) に書いてある。
+`ga4-admin/` は GA4 のカスタム定義と拡張計測を Admin API で確かめ、入れるスクリプトで、[`ga4-admin/README.md`](./ga4-admin/README.md) に書いてある。
 `sync-from-prod.sh` は本番の DB と storage を開発環境へ写すスクリプトで、`make sync-from-prod` から呼ばれる([`docs/DEVELOPMENT.md`](../docs/DEVELOPMENT.md#development-environment) の "Development environment")。
 
 ## 1. 何がどう失われているのかを一覧にする

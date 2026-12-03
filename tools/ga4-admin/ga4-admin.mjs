@@ -1,0 +1,200 @@
+// GA4 のカスタム定義と拡張計測を Google Analytics Admin API で確かめ、入れる。
+// run.sh から node のコンテナで動かす。使い方は README.md。
+//   node ga4-admin.mjs check                          読むだけ
+//   node ga4-admin.mjs definitions --apply            カスタム定義を登録し、読み戻す
+//   node ga4-admin.mjs enhanced-measurement --apply   拡張計測を変え、読み戻す
+import { readFile } from 'node:fs/promises';
+import {
+  compareDimensions,
+  compareEnhancedMeasurement,
+  compareMetrics,
+  kEnhancedMeasurement,
+  kMeasurementID,
+} from './definitions.mjs';
+
+const kAdminAPI = 'https://analyticsadmin.googleapis.com';
+const kTokenEndpoint = 'https://oauth2.googleapis.com/token';
+const kCredentialsPath = process.env.GOOGLE_APPLICATION_CREDENTIALS ?? '/gcloud/application_default_credentials.json';
+
+// gcloud auth application-default login が書いた資格情報(authorized_user)の refresh token から、
+// アクセス トークンを得る。quota project は set-quota-project で同じファイルに書かれる。
+async function authenticate() {
+  const credentials = JSON.parse(await readFile(kCredentialsPath, 'utf8'));
+  if (credentials.type !== 'authorized_user') {
+    throw new Error(`${kCredentialsPath} は authorized_user ではない(${credentials.type})`);
+  }
+  if (!credentials.quota_project_id) {
+    throw new Error(`${kCredentialsPath} に quota_project_id が無い。run.sh login をやり直す`);
+  }
+  const res = await fetch(kTokenEndpoint, {
+    method: 'POST',
+    body: new URLSearchParams({
+      grant_type: 'refresh_token',
+      client_id: credentials.client_id,
+      client_secret: credentials.client_secret,
+      refresh_token: credentials.refresh_token,
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(`アクセス トークンを得られない: ${res.status} ${await res.text()}`);
+  }
+  const { access_token: accessToken } = await res.json();
+  return { accessToken, quotaProject: credentials.quota_project_id };
+}
+
+function client({ accessToken, quotaProject }) {
+  async function request(method, path, body) {
+    const res = await fetch(`${kAdminAPI}/${path}`, {
+      method,
+      headers: {
+        'Authorization': `Bearer ${accessToken}`,
+        'x-goog-user-project': quotaProject,
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (!res.ok) {
+      throw new Error(`${method} ${path}: ${res.status} ${await res.text()}`);
+    }
+    return res.json();
+  }
+  // list 系のメソッドを、nextPageToken が無くなるまで読む。
+  async function listAll(path, key) {
+    const items = [];
+    let pageToken = '';
+    do {
+      const query = new URLSearchParams({ pageSize: '200', ...(pageToken ? { pageToken } : {}) });
+      const page = await request('GET', `${path}?${query}`);
+      items.push(...(page[key] ?? []));
+      pageToken = page.nextPageToken ?? '';
+    } while (pageToken);
+    return items;
+  }
+  return { request, listAll };
+}
+
+// 測定 ID からウェブ ストリームを探す。プロパティ ID はここで分かる。
+async function findStream(api) {
+  const summaries = await api.listAll('v1beta/accountSummaries', 'accountSummaries');
+  const properties = summaries.flatMap((s) => (s.propertySummaries ?? []).map((p) => p.property));
+  const found = [];
+  for (const property of properties) {
+    const streams = await api.listAll(`v1beta/${property}/dataStreams`, 'dataStreams');
+    found.push(...streams.filter((s) => s.webStreamData?.measurementId === kMeasurementID));
+  }
+  if (found.length !== 1) {
+    throw new Error(`測定 ID ${kMeasurementID} のストリームが ${found.length} 個見つかった(${properties.length} 個のプロパティを見た)`);
+  }
+  const stream = found[0];
+  return { property: stream.name.split('/dataStreams/')[0], stream: stream.name };
+}
+
+async function readState(api, { property, stream }) {
+  const dimensions = await api.listAll(`v1beta/${property}/customDimensions`, 'customDimensions');
+  const metrics = await api.listAll(`v1beta/${property}/customMetrics`, 'customMetrics');
+  // 拡張計測は v1alpha にしかない。
+  const enhanced = await api.request('GET', `v1alpha/${stream}/enhancedMeasurementSettings`);
+  return {
+    dimensions: compareDimensions(dimensions),
+    metrics: compareMetrics(metrics),
+    enhanced,
+    enhancedDiff: compareEnhancedMeasurement(enhanced),
+  };
+}
+
+// 違いを表示し、直すべき違いがあれば true を返す。extra は報告するだけで、違いには数えない。
+function report(state) {
+  const { dimensions, metrics, enhanced, enhancedDiff } = state;
+  for (const name of dimensions.missing) {
+    console.log(`未登録    ディメンション ${name}`);
+  }
+  for (const d of dimensions.wrongScope) {
+    console.log(`スコープ  ディメンション ${d.parameterName} が ${d.scope}(EVENT にするには画面でアーカイブして登録し直す)`);
+  }
+  for (const m of metrics.missing) {
+    console.log(`未登録    指標 ${m.parameterName}(${m.measurementUnit})`);
+  }
+  for (const m of metrics.wrongUnit) {
+    console.log(`単位      指標 ${m.parameterName} が ${m.measurementUnit}(${m.expected} にする)`);
+  }
+  for (const d of dimensions.extra) {
+    console.log(`一覧に無い ディメンション ${d.parameterName}(${d.scope})`);
+  }
+  for (const m of metrics.extra) {
+    console.log(`一覧に無い 指標 ${m.parameterName}(${m.measurementUnit})`);
+  }
+  for (const key of enhancedDiff) {
+    console.log(`拡張計測  ${key} が ${enhanced[key]}(${kEnhancedMeasurement[key]} にする)`);
+  }
+  if (!enhanced.streamEnabled) {
+    console.log('拡張計測  streamEnabled が false(拡張計測がまるごと止まっていて、離脱クリックも送られない)');
+  }
+  const definitionsDiffer = dimensions.missing.length + dimensions.wrongScope.length
+    + metrics.missing.length + metrics.wrongUnit.length > 0;
+  const enhancedDiffers = enhancedDiff.length > 0 || !enhanced.streamEnabled;
+  if (!definitionsDiffer && !enhancedDiffers) {
+    console.log('カスタム定義と拡張計測は一覧どおり。');
+  }
+  return { definitionsDiffer, enhancedDiffers };
+}
+
+async function applyDefinitions(api, { property }, state) {
+  for (const parameterName of state.dimensions.missing) {
+    await api.request('POST', `v1beta/${property}/customDimensions`, {
+      parameterName, displayName: parameterName, scope: 'EVENT',
+    });
+    console.log(`登録した  ディメンション ${parameterName}`);
+  }
+  for (const { parameterName, measurementUnit } of state.metrics.missing) {
+    await api.request('POST', `v1beta/${property}/customMetrics`, {
+      parameterName, displayName: parameterName, measurementUnit, scope: 'EVENT',
+    });
+    console.log(`登録した  指標 ${parameterName}`);
+  }
+  for (const m of state.metrics.wrongUnit) {
+    await api.request('PATCH', `v1beta/${m.name}?updateMask=measurementUnit`, { measurementUnit: m.expected });
+    console.log(`直した    指標 ${m.parameterName} の単位を ${m.expected} に`);
+  }
+}
+
+async function applyEnhancedMeasurement(api, { stream }) {
+  const updateMask = Object.keys(kEnhancedMeasurement).join(',');
+  await api.request('PATCH', `v1alpha/${stream}/enhancedMeasurementSettings?updateMask=${updateMask}`, kEnhancedMeasurement);
+  console.log(`変えた    拡張計測 ${updateMask}`);
+}
+
+async function main(args) {
+  const [command = 'check', flag] = args;
+  const apply = flag === '--apply';
+  if (!['check', 'definitions', 'enhanced-measurement'].includes(command)
+    || (command === 'check' ? flag !== undefined : !apply)) {
+    console.error('使い方: check | definitions --apply | enhanced-measurement --apply');
+    return 2;
+  }
+  const api = client(await authenticate());
+  const target = await findStream(api);
+  console.log(`プロパティ ${target.property}、ストリーム ${target.stream}(${kMeasurementID})`);
+
+  let state = await readState(api, target);
+  if (command === 'definitions') {
+    await applyDefinitions(api, target, state);
+  } else if (command === 'enhanced-measurement') {
+    await applyEnhancedMeasurement(api, target);
+  }
+  if (apply) {
+    console.log('-- 読み戻した結果 --');
+    state = await readState(api, target);
+  }
+  const { definitionsDiffer, enhancedDiffers } = report(state);
+  console.log('データフィルタ(内部トラフィック・デベロッパー トラフィック)は API に無いので、画面で確かめる。');
+  // --apply では、そのコマンドが変えたものの違いだけを失敗に数える。
+  // 拡張計測は本番に出すときにだけ変えるので、definitions --apply の後に違っていても失敗ではない。
+  const failed = {
+    'check': definitionsDiffer || enhancedDiffers,
+    'definitions': definitionsDiffer,
+    'enhanced-measurement': enhancedDiffers,
+  }[command];
+  return failed ? 1 : 0;
+}
+
+process.exitCode = await main(process.argv.slice(2));
