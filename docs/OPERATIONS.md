@@ -52,4 +52,4 @@ The plan reads without locking. When applying it, the import locks each moment r
 
 ## Tools
 
-`tools/` holds the tooling for finding and restoring lost media, described in `tools/README.md`, plus the screenshot tooling in `tools/preview/` (see [Screenshots](DEVELOPMENT.md#screenshots)) and `tools/sync-from-prod.sh` (see [Development environment](DEVELOPMENT.md#development-environment)). Among the former, `tools/restore.rs/` is a standalone Rust utility for restoring/deduplicating media from backups; it is not part of the build.
+`tools/` holds the tooling for finding and restoring lost media, described in `tools/README.md`, plus the screenshot tooling in `tools/preview/` (see [Screenshots](DEVELOPMENT.md#screenshots)), `tools/ga4-admin/` (checks and applies GA4's custom definitions and enhanced measurement through the Admin API; see [Checking and rollout](ANALYTICS.md#checking-and-rollout)) and `tools/sync-from-prod.sh` (see [Development environment](DEVELOPMENT.md#development-environment)). Among the former, `tools/restore.rs/` is a standalone Rust utility for restoring/deduplicating media from backups; it is not part of the build.
