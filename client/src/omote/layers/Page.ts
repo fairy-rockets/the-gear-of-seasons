@@ -60,7 +60,7 @@ export default abstract class Page extends Layer {
     this.element.appendChild(this.contentWrapper_);
 
     this.content_ = document.createElement('div');
-    this.content_.classList.add('content');
+    this.content_.classList.add('content', 'moment-body');
     this.contentWrapper_.appendChild(this.content_);
 
     this.closeButton_ = document.createElement('div');

@@ -185,33 +185,11 @@ h1 {
   overflow-x: hidden;
 }
 
-.content-wrapper .content .embed:not(:last-child),
-.content-wrapper .content a:not(:last-child) > .embed {
-  margin-bottom: 0.5em;
-}
-
-.content-wrapper .content .embed {
-  width: auto;
-  height: auto;
-  display: block;
-  margin-left: auto;
-  margin-right: auto;
-  max-width: 100%;
-  max-height: 100%;
-}
-
+/* 後に読まれる moment.css の .moment-body .embed には、詳細度で勝つ */
 .content-wrapper .content audio.embed {
   width: 100%;
   height: revert;
 }
-
-/* 縦横比（aspect-ratio）と幅の上限（max-width）は、レンダラが埋め込みの大きさから inline で付ける */
-.content-wrapper .content iframe.embed.external {
-  width: 100%;
-  height: auto;
-  border: 0;
-}
-
 
 img.emoji {
   height: 1em;
@@ -227,21 +205,6 @@ img.emoji {
   width: 5em;
   height: 5em;
   cursor: pointer;
-}
-
-.content .moment-info::after {
-  clear: both;
-  content: "";
-  display: block;
-}
-
-.content .moment-date {
-  font-size: small;
-  font-weight: 800;
-}
-
-.content .moment-author {
-  float: right;
 }
 
 /* ---- /pickup/ えらんだ絵 ---- */
