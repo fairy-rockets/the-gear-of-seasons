@@ -49,11 +49,12 @@ adding or changing a measurement.
   a medium's start, progress thresholds and completion, a scroll threshold.
   Events about each occurrence, such as `moment_hover`, are sent every time.
 - **Only what is needed.** Add a parameter when an analysis needs it, not
-  ahead of time. A summary carries a count that GA could also take from other
-  events when it is compared with the other values of the same engagement:
-  GA's interface cannot join events by engagement, so `gear_leave` has
-  `impression_count` (the moments in that engagement's `view_item_list`) and
-  `page_leave` has `media_start_count`.
+  ahead of time. A summary may also carry a count that GA can total from
+  other events, when the count is compared engagement by engagement with the
+  summary's other values: GA's reports cannot attribute events to an
+  engagement, which would take rebuilding the event sequence in BigQuery. So
+  `gear_leave` has `impression_count` (the moments in that engagement's
+  `view_item_list`) and `page_leave` has `media_start_count`.
 - **Impressions.** A moment makes an impression once it stayed viewable for 1
   continuous second while the tab was in the foreground: at least half of its
   area in a list on a page, its disc's centre in the viewport on the gear. A
