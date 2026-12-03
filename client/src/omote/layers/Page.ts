@@ -41,17 +41,17 @@ export default abstract class Page extends Layer {
   private scrollDepth_: ScrollDepthTracker | null;
   // この表示で、本文のメディアをどこまで再生したか。scrollDepth_ と同じ時点で作り、離れたら null にする。
   private mediaPlayback_: MediaPlaybackTracker | null;
+  // この表示で、本文の YouTube の動画の再生を mediaPlayback_ に伝える。mediaPlayback_ と同じ時点で作り、離れたら終える。
+  private youTubePlaybackSource_: YouTubePlaybackSource | null;
   // この表示で、本文の一覧(pickup など)のどの moment を見せ、どれを開いたか。scrollDepth_ と同じ時点で作り、
   // 離れたら終える。
   private itemList_: ItemListTracker | null;
-  // 直前の pointerdown の pointerType。click が PointerEvent でないブラウザ(Safari 18.2 より前など)で、
-  // select_item の input にする。
-  private lastPointerType_: string | null;
-  // この表示で、本文の YouTube の動画の再生を mediaPlayback_ に伝える。mediaPlayback_ と同じ時点で作り、離れたら終える。
-  private youTubePlaybackSource_: YouTubePlaybackSource | null;
   // 離れたときの本文(.content)の scrollTop。document から外れると .content の scrollTop は 0 になるので、
   // 付け直したとき(onAttached)にこの値を入れ直す。
   private scrollTopOnDetach_: number;
+  // 本文での直前の pointerdown の pointerType。click が PointerEvent でないブラウザ(Safari 18.2 より前)で、
+  // select_item の input にする。click を受けるたびに null に戻す。表示ごとではない(付け直しても残る)。
+  private lastPointerType_: string | null;
   constructor(world: World, path: string, contentPromise: Promise<string>, landing?: Landing) {
     super(world, path, landing);
 
@@ -77,10 +77,10 @@ export default abstract class Page extends Layer {
     this.engagement_ = null;
     this.scrollDepth_ = null;
     this.mediaPlayback_ = null;
-    this.itemList_ = null;
-    this.lastPointerType_ = null;
     this.youTubePlaybackSource_ = null;
+    this.itemList_ = null;
     this.scrollTopOnDetach_ = 0;
+    this.lastPointerType_ = null;
 
     // タッチでも確実に閉じられるよう click を使う(合成 click が発火する)。
     this.closeButton_.addEventListener('click', this.closeButtonListener_, false);
@@ -93,7 +93,7 @@ export default abstract class Page extends Layer {
     this.content_.addEventListener('timeupdate', ev => this.onMediaTimeUpdate_(ev), true);
     this.content_.addEventListener('ended', ev => this.onMediaEnded_(ev), true);
     // 一覧の moment を開いたとき。本文で受けるので、World がリンクを横取りして遷移させる(page_leave を送る)より
-    // 先に動く。修飾キー付きのクリックや中クリック(新しいタブで開く)でも、開いたことには違いないので送る。
+    // 先に動く。修飾キー付きのクリックや中クリック(新しいタブで開く)でも、開いたことには違いないので select_item を送る。
     this.content_.addEventListener('pointerdown', ev => { this.lastPointerType_ = ev.pointerType; }, { capture: true, passive: true });
     this.content_.addEventListener('click', ev => this.onClick_(ev), false);
     this.content_.addEventListener('auxclick', ev => {
@@ -270,17 +270,17 @@ export default abstract class Page extends Layer {
 
   private onClick_(ev: MouseEvent) {
     // moment は一覧の中のリンクそのもの(ItemListTracker)。リンクでない要素のクリックは、開いていない。
-    const item = ev.target instanceof Element ? ev.target.closest('a[href][data-item-id]') : null;
+    const link = ev.target instanceof Element ? ev.target.closest('a[href][data-item-id]') : null;
     const lastPointerType = this.lastPointerType_;
     this.lastPointerType_ = null;
-    if(item === null || this.itemList_ === null) {
+    if(link === null || this.itemList_ === null) {
       return;
     }
     // click が PointerEvent なら、その pointerType。PointerEvent でなければ(Safari 18.2 より前)、直前の
     // pointerdown のもの。キーボードや element.click() の click は pointerType が空文字列なので、マウスとして
-    // 数える(pointerInputOf は空文字列をタッチに含めるので、その前に変える)。
+    // 数える(pointerInputOf は空文字列をタッチに含めるので、その前に、空文字列を mouse に変える)。
     const pointerType = ev instanceof PointerEvent ? ev.pointerType : lastPointerType ?? '';
-    this.itemList_.select(item, analytics.pointerInputOf(pointerType === '' ? 'mouse' : pointerType));
+    this.itemList_.open(link, analytics.pointerInputOf(pointerType === '' ? 'mouse' : pointerType));
   }
 
   private onMediaPlaying_(ev: Event) {

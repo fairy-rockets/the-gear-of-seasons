@@ -1,17 +1,17 @@
 import * as analytics from './Analytics';
 
 // 面積のこの割合が画面に入っていたら「画面に入った」とする(IAB の広告の viewability と同じ)。
-const kVisibleRatio = 0.5;
+const kViewableRatio = 0.5;
 // 続けてこの時間画面に入っていたら「見せた」とする(歯車の MomentsTracker と同じ 1 秒)。
-const kShownAfterMs = 1000;
+const kImpressionAfterMs = 1000;
 
 // 一覧 1 つの、この表示で見せた moment。
 type ListState = {
   list: analytics.MomentItemList;
-  // 見せたが、まだ view_item_list で送っていない moment(item_id から)。
+  // 見せたが、まだ view_item_list で送っていない moment(パスごとに)。
   unsent: Map<string, analytics.MomentItem>;
-  // 送った moment の item_id。同じ moment は表示ごとに 1 回だけ送る。
-  sentIDs: Set<string>;
+  // 送った moment のパス。同じ moment は表示ごとに 1 回だけ送る。
+  sentPaths: Set<string>;
 };
 
 /**
@@ -33,19 +33,19 @@ type ListState = {
 export default class ItemListTracker {
   private readonly lists_: Map<string, ListState>;
   private readonly observer_: IntersectionObserver;
-  // いま画面に入っている(面積の半分以上の) item。タブが前面に戻ったとき、これらの 1 秒を数え直す
+  // いまビューポートに入っている(面積の半分以上の) moment のリンク。タブが前面に戻ったとき、これらの 1 秒を数え直す
   // (IntersectionObserver は、タブが前面に戻っても知らせない)。
-  private readonly visibleItems_: Set<Element>;
-  // 画面に入ってから kShownAfterMs たつのを待っている item の、タイマーの ID。タブが隠れている間は持たない。
-  private readonly shownTimerIDs_: Map<Element, number>;
+  private readonly momentsInViewport_: Set<Element>;
+  // ビューポートに入ってから kImpressionAfterMs たつのを待っている moment のリンクの、タイマーの ID。タブが隠れている間は持たない。
+  private readonly impressionTimerIDs_: Map<Element, number>;
   private readonly visibilityListener_: () => void;
   constructor(content: HTMLElement) {
     this.lists_ = new Map();
-    this.visibleItems_ = new Set();
-    this.shownTimerIDs_ = new Map();
-    this.observer_ = new IntersectionObserver(entries => this.onIntersection_(entries), { threshold: kVisibleRatio });
-    for (const item of Array.from(content.querySelectorAll<HTMLElement>('[data-item-list-id] [data-item-id]'))) {
-      this.observer_.observe(item);
+    this.momentsInViewport_ = new Set();
+    this.impressionTimerIDs_ = new Map();
+    this.observer_ = new IntersectionObserver(entries => this.onIntersection_(entries), { threshold: kViewableRatio });
+    for (const link of Array.from(content.querySelectorAll<HTMLElement>('[data-item-list-id] [data-item-id]'))) {
+      this.observer_.observe(link);
     }
     this.visibilityListener_ = this.onVisibilityChange_.bind(this);
     document.addEventListener('visibilitychange', this.visibilityListener_, false);
@@ -58,23 +58,23 @@ export default class ItemListTracker {
         continue;
       }
       analytics.viewMomentList(state.list, [...state.unsent.values()]);
-      for (const id of state.unsent.keys()) {
-        state.sentIDs.add(id);
+      for (const path of state.unsent.keys()) {
+        state.sentPaths.add(path);
       }
       state.unsent.clear();
     }
   }
 
   /**
-   * 一覧の item(data-item-id の付いた要素)が開かれた。見せたことにして、まだ送っていない分を
-   * view_item_list で送ってから、select_item を送る。一覧の item でなければ何もしない。
+   * 一覧の moment のリンク(data-item-id の付いた <a>)が開かれた。見せたことにして、まだ送っていない分を
+   * view_item_list で送ってから、select_item を送る。一覧の moment のリンクでなければ何もしない。
    */
-  select(item: Element, input: analytics.PointerInput) {
-    const found = this.itemOf_(item);
+  open(link: Element, input: analytics.PointerInput) {
+    const found = this.listedMomentOf_(link);
     if (found === null) {
       return;
     }
-    this.markShown_(found.state, found.moment);
+    this.markImpressed_(found.state, found.moment);
     this.flush();
     analytics.selectMoment(found.state.list, found.moment, input);
   }
@@ -83,81 +83,82 @@ export default class ItemListTracker {
   end() {
     this.observer_.disconnect();
     document.removeEventListener('visibilitychange', this.visibilityListener_, false);
-    this.visibleItems_.clear();
-    this.clearShownTimers_();
+    this.momentsInViewport_.clear();
+    this.clearImpressionTimers_();
   }
 
   private onIntersection_(entries: IntersectionObserverEntry[]) {
     for (const entry of entries) {
-      this.clearShownTimer_(entry.target);
-      if (entry.isIntersecting && entry.intersectionRatio >= kVisibleRatio) {
-        this.visibleItems_.add(entry.target);
-        this.startShownTimer_(entry.target);
+      this.clearImpressionTimer_(entry.target);
+      if (entry.isIntersecting && entry.intersectionRatio >= kViewableRatio) {
+        this.momentsInViewport_.add(entry.target);
+        this.startImpressionTimer_(entry.target);
       } else {
-        this.visibleItems_.delete(entry.target);
+        this.momentsInViewport_.delete(entry.target);
       }
     }
   }
 
   // タブが隠れている間は、画面に入っていても見られていないので数えない。前面に戻ったら、画面に入っている
-  // item の 1 秒を、そこから数え直す。
+  // moment の 1 秒を、そこから数え直す。
   private onVisibilityChange_() {
-    this.clearShownTimers_();
-    for (const item of this.visibleItems_) {
-      this.startShownTimer_(item);
+    this.clearImpressionTimers_();
+    for (const link of this.momentsInViewport_) {
+      this.startImpressionTimer_(link);
     }
   }
 
-  private startShownTimer_(item: Element) {
+  private startImpressionTimer_(link: Element) {
     if (document.visibilityState === 'hidden') {
       return;
     }
-    this.shownTimerIDs_.set(item, window.setTimeout(() => {
-      this.shownTimerIDs_.delete(item);
-      const found = this.itemOf_(item);
+    this.impressionTimerIDs_.set(link, window.setTimeout(() => {
+      this.impressionTimerIDs_.delete(link);
+      const found = this.listedMomentOf_(link);
       if (found !== null) {
-        this.markShown_(found.state, found.moment);
+        this.markImpressed_(found.state, found.moment);
       }
-    }, kShownAfterMs));
+    }, kImpressionAfterMs));
   }
 
-  private clearShownTimer_(item: Element) {
-    const id = this.shownTimerIDs_.get(item);
+  private clearImpressionTimer_(link: Element) {
+    const id = this.impressionTimerIDs_.get(link);
     if (id !== undefined) {
       window.clearTimeout(id);
-      this.shownTimerIDs_.delete(item);
+      this.impressionTimerIDs_.delete(link);
     }
   }
 
-  private clearShownTimers_() {
-    for (const id of this.shownTimerIDs_.values()) {
+  private clearImpressionTimers_() {
+    for (const id of this.impressionTimerIDs_.values()) {
       window.clearTimeout(id);
     }
-    this.shownTimerIDs_.clear();
+    this.impressionTimerIDs_.clear();
   }
 
-  private markShown_(state: ListState, moment: analytics.MomentItem) {
-    if (!state.sentIDs.has(moment.path)) {
+  private markImpressed_(state: ListState, moment: analytics.MomentItem) {
+    if (!state.sentPaths.has(moment.path)) {
       state.unsent.set(moment.path, moment);
     }
   }
 
-  // item の要素の、一覧と moment。属性が足りなければ null。
-  private itemOf_(item: Element): { state: ListState, moment: analytics.MomentItem } | null {
-    const listElement = item.closest<HTMLElement>('[data-item-list-id]');
-    if (!(item instanceof HTMLElement) || listElement === null) {
+  // 一覧の moment のリンクの、一覧の状態と moment を返す。その一覧の ListState がまだ無ければ作る。
+  // 属性が足りなければ null。
+  private listedMomentOf_(link: Element): { state: ListState, moment: analytics.MomentItem } | null {
+    const listElement = link.closest<HTMLElement>('[data-item-list-id]');
+    if (!(link instanceof HTMLElement) || listElement === null) {
       return null;
     }
     const id = listElement.dataset['itemListId'];
     const name = listElement.dataset['itemListName'];
-    const path = item.dataset['itemId'];
-    const title = item.dataset['itemName'];
+    const path = link.dataset['itemId'];
+    const title = link.dataset['itemName'];
     if (id === undefined || name === undefined || path === undefined || title === undefined) {
       return null;
     }
     let state = this.lists_.get(id);
     if (state === undefined) {
-      state = { list: { id, name }, unsent: new Map(), sentIDs: new Set() };
+      state = { list: { id, name }, unsent: new Map(), sentPaths: new Set() };
       this.lists_.set(id, state);
     }
     return { state, moment: { path, title } };
