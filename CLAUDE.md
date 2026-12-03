@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository overview
 
-This repository is the application itself: a personal photo/moment blog ("the gear of seasons", served at hexe.net) with a TypeScript Fastify server and a WebGL TypeScript client.
+This repository is the application itself: a personal photo/moment blog ("the gear of seasons", served at hexe.net) with a TypeScript Fastify server and a WebGL TypeScript client. One server serves two sites, told apart by the Host header: **omote** (表), the public site that shows moments on a seasonal gear in WebGL, and **ura** (裏), the private editor ([Architecture](docs/ARCHITECTURE.md)).
 
 Production runs it from `7io-org/compose`, whose `the-gear-of-seasons/` directory pulls this repository in as a git submodule (`src/the-gear-of-seasons/`) and deploys it. Getting an application change into production therefore takes a second PR there that bumps the submodule pointer, after the change is merged here.
 
@@ -24,7 +24,7 @@ Preserve established acronym spellings such as `URL`, `ID` and `HTML`, and the c
 
 - Build, test and run on the development machine **rinn**, inside the containers of `compose.dev.yml` (`make dev-shell`, `make dev-test`), not with node, ffmpeg or ImageMagick on the host. Commands, running one spec file and the details of the development environment are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 - There is one development environment per machine: stop the main checkout's (`make dev-down`) before bringing one up in a worktree ([Development environment](docs/DEVELOPMENT.md#development-environment)).
-- `make sync-from-prod` overwrites the development database every time, including migrations and data added in development ([Development environment](docs/DEVELOPMENT.md#development-environment)).
+- `make sync-from-prod` overwrites the development database every time: migrations or data added in development are gone ([Development environment](docs/DEVELOPMENT.md#development-environment)).
 - omote is WebGL, so unit tests show nothing about how it looks: if you change how it looks, take a screenshot ([Screenshots](docs/DEVELOPMENT.md#screenshots)).
 - Inside `Repo.transaction`, query through the repo passed to the callback; the outer repo runs outside the transaction ([Database](docs/ARCHITECTURE.md#database)).
 - A change to measurements in omote follows the rules in [docs/ANALYTICS.md](docs/ANALYTICS.md). Never call `player.destroy()` on a YouTube player: it removes the iframe ([Events](docs/ANALYTICS.md#events)).

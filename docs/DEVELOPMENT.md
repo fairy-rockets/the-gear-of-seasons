@@ -13,12 +13,12 @@ Or use the development environment in `compose.dev.yml`, which provides all of t
 Server and client are separate npm packages, each built independently (on the development machine, run these inside `make dev-shell`; see "Development environment" below — `app-dev` itself already serves on port 3000 there, so `npm run watch` in `server` collides with it):
 
 ```sh
-cd server && npm ci && npm run build    # tsc → dist/
-cd server && npm test                   # mocha, spec files: src/**/*.spec.ts
-cd server && npm run watch              # ts-node-dev live server
+(cd server && npm ci && npm run build)  # tsc → dist/
+(cd server && npm test)                 # mocha, spec files: src/**/*.spec.ts
+(cd server && npm run watch)            # ts-node-dev live server
 
-cd client && npm ci && npm run build    # webpack → dist/
-cd client && npm run watch
+(cd client && npm ci && npm run build)  # webpack → dist/
+(cd client && npm run watch)
 ```
 
 To run one spec file, pass it to mocha directly: `cd server && npx mocha src/repo/Repo.spec.ts` (`.mocharc.json` wires up ts-node/esm; the `src/**/*.spec.ts` glob lives only in the `test` script). To filter by suite/test title instead: `cd server && npm test -- --grep FML`. `npm test -- <file>` does not narrow the run — the file is appended to the glob, so every spec still runs.
