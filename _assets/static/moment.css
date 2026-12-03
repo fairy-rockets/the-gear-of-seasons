@@ -1,3 +1,53 @@
+/* 表の本文（.content-wrapper .content）と裏のプレビュー（#preview）で共通の本文スタイル。
+   表と裏のどちらの main.css よりも後に読まれる。
+   範囲を :is() でまとめると詳細度が #preview の側に揃って上がり、main.css に残した上書き（audio）に勝ってしまう。
+   ここではセレクタを並べ、それぞれの詳細度を保つ。
+   表の範囲は .content ではなく .content-wrapper .content とする。裏はページ全体を .content で包んでいるため。 */
+
+.content-wrapper .content .embed:not(:last-child),
+.content-wrapper .content a:not(:last-child) > .embed,
+#preview .embed:not(:last-child),
+#preview a:not(:last-child) > .embed {
+  margin-bottom: 0.5em;
+}
+
+.content-wrapper .content .embed,
+#preview .embed {
+  width: auto;
+  height: auto;
+  display: block;
+  margin-left: auto;
+  margin-right: auto;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+/* 縦横比（aspect-ratio）と幅の上限（max-width）は、レンダラが埋め込みの大きさから inline で付ける */
+.content-wrapper .content iframe.embed.external,
+#preview iframe.embed.external {
+  width: 100%;
+  height: auto;
+  border: 0;
+}
+
+.content-wrapper .content .moment-info::after,
+#preview .moment-info::after {
+  clear: both;
+  content: "";
+  display: block;
+}
+
+.content-wrapper .content .moment-date,
+#preview .moment-date {
+  font-size: small;
+  font-weight: 800;
+}
+
+.content-wrapper .content .moment-author,
+#preview .moment-author {
+  float: right;
+}
+
 .media-figure {
   margin: 0 0 0.5em;
 }

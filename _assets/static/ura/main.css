@@ -583,45 +583,9 @@ div.toast {
   overflow-x: hidden;
 }
 
-#preview .embed:not(:last-child),
-#preview a:not(:last-child) > .embed {
-  margin-bottom: 0.5em;
-}
-
-#preview .embed {
-  width: auto;
-  height: auto;
-  display: block;
-  margin-left: auto;
-  margin-right: auto;
-  max-width: 100%;
-  max-height: 100%;
-}
-
+/* 後に読まれる moment.css の .embed には、詳細度で勝つ */
 #preview audio.embed {
   width: 100%;
-}
-
-/* 縦横比（aspect-ratio）と幅の上限（max-width）は、レンダラが埋め込みの大きさから inline で付ける */
-#preview iframe.embed.external {
-  width: 100%;
-  height: auto;
-  border: 0;
-}
-
-#preview .moment-info::after {
-  clear: both;
-  content: "";
-  display: block;
-}
-
-#preview .moment-date {
-  font-size: small;
-  font-weight: 800;
-}
-
-#preview .moment-author {
-  float: right;
 }
 
 /*****************************************************************************
