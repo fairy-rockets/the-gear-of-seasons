@@ -24,9 +24,17 @@ omote が送るパラメータのカスタム定義と、ウェブ ストリー�
 tools/ga4-admin/run.sh login <GCP のプロジェクト ID>
 ```
 
-資格情報は `GCLOUD_CONFIG_DIR`(既定 `~/.config/gcloud`)の `application_default_credentials.json` に書かれる。
+gcloud の既定の OAuth クライアントが analytics のスコープを拒むときは、Google Cloud のプロジェクトで
+OAuth クライアント(デスクトップ アプリ)を作り、その JSON を 2 つ目の引数に渡す。
+
+```sh
+tools/ga4-admin/run.sh login <GCP のプロジェクト ID> <OAuth クライアントの JSON>
+```
+
+資格情報は `GA4_ADMIN_GCLOUD_DIR`(既定 `~/.config/gcloud-ga4-admin`)の `application_default_credentials.json` に書かれる。
+ホストの gcloud の設定(`~/.config/gcloud`)とは別のディレクトリにして、ほかの用途の資格情報を上書きしない。
 ホストのディレクトリなので、マシンを入れ直すときは一緒に移すか、`login` をやり直す。
-リポジトリには入れない。
+リポジトリには入れない。スクリプトを動かすコンテナには、このファイルだけを見せる。
 
 ## 2. 確かめる・入れる
 
@@ -37,14 +45,14 @@ tools/ga4-admin/run.sh enhanced-measurement --apply  # 拡張計測を一覧に�
 ```
 
 - `check` は直すべき違い(未登録・スコープ・単位・拡張計測)があれば 1 で終わる。`--apply` は読み戻した結果、
-  そのコマンドが直すものに違いが残っていれば 1 で終わる。
+  そのコマンドが扱うもの(`definitions` ならスコープ違いを含むカスタム定義、`enhanced-measurement` なら拡張計測)に
+  違いが残っていれば 1 で終わる。認証や API の失敗は 3、引数の誤りや資格情報が無いときは 2 で終わる。
 - スコープは後から変えられないので、`--apply` でも直さない。違っていれば、画面でアーカイブして登録し直す。
 - 拡張計測で変えるのは `definitions.mjs` の `kEnhancedMeasurement` にある項目だけで、ほかの項目(サイト内検索など)には触らない。
-  **「ブラウザの履歴イベントに基づくページの変更」を切るのは、SPA の `page_view` を送るコードを本番に出すのと同時**にする
-  (先に切ると `page_view` が欠け、後に切ると二重に数えられる)。
+  変える時期は #120 の「反映の順番」に従う。
 - 拡張計測の API は v1alpha にしかなく、ほかは v1beta を使う。
 
 ## 未確認
 
 - gcloud の既定の OAuth クライアントで analytics.edit のスコープを許可できるか。最初の `login` で確かめ、
-  拒まれたら自前の OAuth クライアント(`--client-id-file`)に切り替えて、ここを本文に移す。
+  拒まれたら、OAuth クライアントを渡す手順を既定にして、ここを本文に移す。

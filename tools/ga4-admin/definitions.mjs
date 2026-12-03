@@ -35,6 +35,8 @@ export const kMetrics = [
 
 // ウェブ ストリームの拡張計測。ここに無い項目(サイト内検索など)には触らない。
 export const kEnhancedMeasurement = {
+  // 拡張計測がまるごと止まると、離脱クリックも送られない。
+  streamEnabled: true,
   // SPA の page_view は omote が送るので、これが ON だと遷移が二重に数えられる。
   pageChangesEnabled: false,
   // omote の scroll と名前が同じなので、混ざらないようにする。

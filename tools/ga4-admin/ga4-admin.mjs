@@ -14,7 +14,7 @@ import {
 
 const kAdminAPI = 'https://analyticsadmin.googleapis.com';
 const kTokenEndpoint = 'https://oauth2.googleapis.com/token';
-const kCredentialsPath = process.env.GOOGLE_APPLICATION_CREDENTIALS ?? '/gcloud/application_default_credentials.json';
+const kCredentialsPath = process.env.GOOGLE_APPLICATION_CREDENTIALS ?? '/adc.json';
 
 // gcloud auth application-default login が書いた資格情報(authorized_user)の refresh token から、
 // アクセス トークンを得る。quota project は set-quota-project で同じファイルに書かれる。
@@ -126,12 +126,9 @@ function report(state) {
   for (const key of enhancedDiff) {
     console.log(`拡張計測  ${key} が ${enhanced[key]}(${kEnhancedMeasurement[key]} にする)`);
   }
-  if (!enhanced.streamEnabled) {
-    console.log('拡張計測  streamEnabled が false(拡張計測がまるごと止まっていて、離脱クリックも送られない)');
-  }
   const definitionsDiffer = dimensions.missing.length + dimensions.wrongScope.length
     + metrics.missing.length + metrics.wrongUnit.length > 0;
-  const enhancedDiffers = enhancedDiff.length > 0 || !enhanced.streamEnabled;
+  const enhancedDiffers = enhancedDiff.length > 0;
   if (!definitionsDiffer && !enhancedDiffers) {
     console.log('カスタム定義と拡張計測は一覧どおり。');
   }
@@ -152,13 +149,15 @@ async function applyDefinitions(api, { property }, state) {
     console.log(`登録した  指標 ${parameterName}`);
   }
   for (const m of state.metrics.wrongUnit) {
-    await api.request('PATCH', `v1beta/${m.name}?updateMask=measurementUnit`, { measurementUnit: m.expected });
+    await api.request('PATCH', `v1beta/${m.name}?updateMask=measurement_unit`, { measurementUnit: m.expected });
     console.log(`直した    指標 ${m.parameterName} の単位を ${m.expected} に`);
   }
 }
 
 async function applyEnhancedMeasurement(api, { stream }) {
-  const updateMask = Object.keys(kEnhancedMeasurement).join(',');
+  // updateMask はフィールド名を snake case で書く。
+  const updateMask = Object.keys(kEnhancedMeasurement)
+    .map((key) => key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)).join(',');
   await api.request('PATCH', `v1alpha/${stream}/enhancedMeasurementSettings?updateMask=${updateMask}`, kEnhancedMeasurement);
   console.log(`変えた    拡張計測 ${updateMask}`);
 }
@@ -187,8 +186,8 @@ async function main(args) {
   }
   const { definitionsDiffer, enhancedDiffers } = report(state);
   console.log('データフィルタ(内部トラフィック・デベロッパー トラフィック)は API に無いので、画面で確かめる。');
-  // --apply では、そのコマンドが変えたものの違いだけを失敗に数える。
-  // 拡張計測は本番に出すときにだけ変えるので、definitions --apply の後に違っていても失敗ではない。
+  // --apply では、そのコマンドが扱うもの(直せないスコープ違いを含む)の違いだけを失敗に数える。
+  // 拡張計測を変える時期は #120 の「反映の順番」に従うので、definitions --apply の後に違っていても失敗ではない。
   const failed = {
     'check': definitionsDiffer || enhancedDiffers,
     'definitions': definitionsDiffer,
@@ -197,4 +196,10 @@ async function main(args) {
   return failed ? 1 : 0;
 }
 
-process.exitCode = await main(process.argv.slice(2));
+// 認証や API の失敗は 3 で終え、「違いがある」の 1 と分ける。
+try {
+  process.exitCode = await main(process.argv.slice(2));
+} catch (e) {
+  console.error(e.message);
+  process.exitCode = 3;
+}
