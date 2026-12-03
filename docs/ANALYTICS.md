@@ -40,7 +40,8 @@ adding or changing a measurement.
   GA sessions.
 - **Summaries per engagement.** Summary events (`gear_leave`, `page_leave`)
   are sent once per engagement. Their times and counts cover that engagement
-  only (`page_ms`, `gear_ms`, rotation, `hover_count`, `shown_count`), so they
+  only (`page_ms`, `gear_ms`, rotation, `hover_count`, `impression_count`,
+  `media_start_count`), so they
   add up across engagements; a value about the showing so far, such as
   `max_percent_scrolled`, is a maximum and does not.
 - **Firsts once.** An event that marks a first time is sent once per showing
@@ -48,8 +49,11 @@ adding or changing a measurement.
   a medium's start, progress thresholds and completion, a scroll threshold.
   Events about each occurrence, such as `moment_hover`, are sent every time.
 - **Only what is needed.** Add a parameter when an analysis needs it, not
-  ahead of time. `page_leave` has no count of `media_start`, since GA can
-  count the `media_start` events themselves.
+  ahead of time. A summary carries a count that GA could also take from other
+  events when it is compared with the other values of the same engagement:
+  GA's interface cannot join events by engagement, so `gear_leave` has
+  `impression_count` (the moments in that engagement's `view_item_list`) and
+  `page_leave` has `media_start_count`.
 - **Impressions.** A moment makes an impression once it stayed viewable for 1
   continuous second while the tab was in the foreground: at least half of its
   area in a list on a page, its disc's centre in the viewport on the gear. A
