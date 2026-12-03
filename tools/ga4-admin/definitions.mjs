@@ -85,6 +85,7 @@ export function compareMetrics(existing) {
 }
 
 // 拡張計測の設定のうち、kEnhancedMeasurement と違う項目の名前を返す。
+// API の JSON は false の項目を省くので、無い項目は false として比べる。
 export function compareEnhancedMeasurement(settings) {
-  return Object.keys(kEnhancedMeasurement).filter((key) => settings[key] !== kEnhancedMeasurement[key]);
+  return Object.keys(kEnhancedMeasurement).filter((key) => (settings[key] ?? false) !== kEnhancedMeasurement[key]);
 }
