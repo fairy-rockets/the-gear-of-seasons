@@ -16,39 +16,50 @@ const kAdminAPI = 'https://analyticsadmin.googleapis.com';
 const kTokenEndpoint = 'https://oauth2.googleapis.com/token';
 const kCredentialsPath = process.env.GOOGLE_APPLICATION_CREDENTIALS ?? '/adc.json';
 
-// gcloud auth application-default login が書いた資格情報(authorized_user)の refresh token から、
-// アクセス トークンを得る。quota project は set-quota-project で同じファイルに書かれる。
+const kScope = 'https://www.googleapis.com/auth/analytics.edit';
+
+// gcloud auth application-default login --impersonate-service-account が書いた資格情報から、
+// サービス アカウントのアクセス トークンを得る。自分の refresh token でクラウドのトークンを得て、
+// それでサービス アカウントの analytics.edit のトークンを作る(IAM Service Account Credentials API)。
+// gcloud の既定の OAuth クライアントは analytics のスコープを拒むので、自分のトークンでは GA を叩かない。
 async function authenticate() {
   const credentials = JSON.parse(await readFile(kCredentialsPath, 'utf8'));
-  if (credentials.type !== 'authorized_user') {
-    throw new Error(`${kCredentialsPath} は authorized_user ではない(${credentials.type})`);
+  if (credentials.type !== 'impersonated_service_account') {
+    throw new Error(`${kCredentialsPath} は impersonated_service_account ではない(${credentials.type})。run.sh login をやり直す`);
   }
-  if (!credentials.quota_project_id) {
-    throw new Error(`${kCredentialsPath} に quota_project_id が無い。run.sh login をやり直す`);
-  }
-  const res = await fetch(kTokenEndpoint, {
+  const source = credentials.source_credentials;
+  const refreshed = await fetch(kTokenEndpoint, {
     method: 'POST',
     body: new URLSearchParams({
       grant_type: 'refresh_token',
-      client_id: credentials.client_id,
-      client_secret: credentials.client_secret,
-      refresh_token: credentials.refresh_token,
+      client_id: source.client_id,
+      client_secret: source.client_secret,
+      refresh_token: source.refresh_token,
     }),
   });
-  if (!res.ok) {
-    throw new Error(`アクセス トークンを得られない: ${res.status} ${await res.text()}`);
+  if (!refreshed.ok) {
+    throw new Error(`自分のアクセス トークンを得られない: ${refreshed.status} ${await refreshed.text()}`);
   }
-  const { access_token: accessToken } = await res.json();
-  return { accessToken, quotaProject: credentials.quota_project_id };
+  const { access_token: sourceToken } = await refreshed.json();
+  const impersonated = await fetch(credentials.service_account_impersonation_url, {
+    method: 'POST',
+    headers: { 'Authorization': `Bearer ${sourceToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scope: [kScope], delegates: credentials.delegates ?? [] }),
+  });
+  if (!impersonated.ok) {
+    throw new Error(`サービス アカウントのアクセス トークンを得られない: ${impersonated.status} ${await impersonated.text()}`);
+  }
+  const { accessToken } = await impersonated.json();
+  return accessToken;
 }
 
-function client({ accessToken, quotaProject }) {
+// サービス アカウントのトークンでは、quota はサービス アカウントのプロジェクトに付く。
+function client(accessToken) {
   async function request(method, path, body) {
     const res = await fetch(`${kAdminAPI}/${path}`, {
       method,
       headers: {
         'Authorization': `Bearer ${accessToken}`,
-        'x-goog-user-project': quotaProject,
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),

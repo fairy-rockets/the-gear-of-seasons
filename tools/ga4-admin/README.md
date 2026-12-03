@@ -12,26 +12,25 @@ omote が送るパラメータのカスタム定義と、ウェブ ストリー�
 
 ## 1. 認証する
 
-一度だけ、次のものを用意する。
+GA はサービス アカウントとして叩く。gcloud の既定の OAuth クライアントは analytics のスコープを拒む
+(「このアプリはブロックされます」)ので、自分のアカウントでは Google Cloud のスコープだけを許可し、
+そのアカウントでサービス アカウントのトークンを作る(サービス アカウントの借用)。鍵のファイルは作らない。
 
-- quota project にする Google Cloud のプロジェクトで「Google Analytics Admin API」を有効にする
-  (<https://console.cloud.google.com/apis/library/analyticsadmin.googleapis.com>)。
-- 自分の Google アカウントが、GA4 のプロパティで編集者以上の権限を持っている。
+一度だけ、Google Cloud のプロジェクトで次を用意する。
+
+- 「Google Analytics Admin API」と「IAM Service Account Credentials API」を有効にする。
+- 鍵の無いサービス アカウントを作り、自分のアカウントにそのサービス アカウントの「サービス アカウント トークン作成者」
+  (`roles/iam.serviceAccountTokenCreator`)を付ける。
+- GA4 のプロパティの「プロパティのアクセス管理」で、サービス アカウントのメールを「編集者」として足す。
 
 そのうえで、自分の端末で次を打つ。表示される URL をブラウザで開いて許可し、出てきたコードを貼る。
 
 ```sh
-tools/ga4-admin/run.sh login <GCP のプロジェクト ID>
-```
-
-gcloud の既定の OAuth クライアントが analytics のスコープを拒むときは、Google Cloud のプロジェクトで
-OAuth クライアント(デスクトップ アプリ)を作り、その JSON を 2 つ目の引数に渡す。
-
-```sh
-tools/ga4-admin/run.sh login <GCP のプロジェクト ID> <OAuth クライアントの JSON>
+tools/ga4-admin/run.sh login <サービス アカウントのメール>
 ```
 
 資格情報は `GA4_ADMIN_GCLOUD_DIR`(既定 `~/.config/gcloud-ga4-admin`)の `application_default_credentials.json` に書かれる。
+中身は自分のアカウントの refresh token と、借りるサービス アカウントの名前。
 ホストの gcloud の設定(`~/.config/gcloud`)とは別のディレクトリにして、ほかの用途の資格情報を上書きしない。
 ホストのディレクトリなので、マシンを入れ直すときは一緒に移すか、`login` をやり直す。
 リポジトリには入れない。スクリプトを動かすコンテナには、このファイルだけを見せる。
@@ -51,8 +50,3 @@ tools/ga4-admin/run.sh enhanced-measurement --apply  # 拡張計測を一覧に�
 - 拡張計測で変えるのは `definitions.mjs` の `kEnhancedMeasurement` にある項目だけで、ほかの項目(サイト内検索など)には触らない。
   変える時期は #120 の「反映の順番」に従う。
 - 拡張計測の API は v1alpha にしかなく、ほかは v1beta を使う。
-
-## 未確認
-
-- gcloud の既定の OAuth クライアントで analytics.edit のスコープを許可できるか。最初の `login` で確かめ、
-  拒まれたら、OAuth クライアントを渡す手順を既定にして、ここを本文に移す。
