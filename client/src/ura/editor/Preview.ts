@@ -29,7 +29,10 @@ export default class Preview {
   }
   onChange(body: string) {
     // 文字列に対して parse すると属性値の絵文字まで <img> に置換されて壊れるので、DOM に対して parse する。
-    const next = document.createElement('div');
+    // template 内で次の DOM を組み立てると、画面に入るまでメディアの読み込みが始まらない。
+    const template = document.createElement('template');
+    const next = template.content.ownerDocument.importNode(this.container_, false);
+    template.content.append(next);
     next.innerHTML = body;
     twemoji.parse(next, {
       base: kEmojiURLBase,
@@ -51,6 +54,7 @@ export default class Preview {
       });
     }
     this.drawer_!.decorate(next);
-    Idiomorph.morph(this.container_, Array.from(next.childNodes), { morphStyle: 'innerHTML' });
+    // 単一のルートを渡すと、Idiomorph が比較前に子ノードを通常の文書へ移さずに済む。
+    Idiomorph.morph(this.container_, next, { morphStyle: 'outerHTML' });
   }
 }

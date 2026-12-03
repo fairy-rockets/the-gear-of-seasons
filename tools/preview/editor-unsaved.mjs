@@ -25,6 +25,7 @@ const browser = await puppeteer.launch({ executablePath: '/usr/bin/chromium', he
   args: ['--no-sandbox', '--disable-dev-shm-usage'] });
 const page = await browser.newPage();
 let previewBody = media;
+const internalLoads = { '/fixture-video': 0, '/fixture-audio': 0 };
 let pending = null;
 let hold = false;
 let fail = false;
@@ -44,6 +45,10 @@ page.on('request', async request => {
   const path = new URL(request.url()).pathname;
   if (path === '/js/editor.js') {
     return request.respond({ contentType: 'application/javascript', body: bundle });
+  }
+  if (Object.hasOwn(internalLoads, path)) {
+    internalLoads[path]++;
+    return request.respond({ status: 404, headers: { 'Cache-Control': 'no-store' } });
   }
   if (path === '/preview') return request.respond({ body: previewBody });
   if (path.endsWith('/1f431.png')) return request.respond({ contentType: 'image/svg+xml',
@@ -359,6 +364,15 @@ try {
   assert.deepEqual(await states(), [null, null, 2]);
   assert.equal(await page.$$eval('#preview .annotation-mark', marks => marks.length), 4);
   assert.equal(await page.$eval('#preview .revision img.emoji', emoji => emoji.alt), '🐱');
+  const internal = `<video preload="metadata" data-entity="${'c'.repeat(32)}" data-type="video">
+    <source type="video/webm" src="/fixture-video"></video>
+    <audio controls src="/fixture-audio" data-entity="${'d'.repeat(32)}" data-type="audio"></audio>`;
+  await render('内部メディアを追加', internal);
+  await page.waitForNetworkIdle();
+  assert.deepEqual(internalLoads, { '/fixture-video': 1, '/fixture-audio': 1 }, 'only displayed media load');
+  await render('内部メディアの前の文章を編集', internal);
+  await page.waitForNetworkIdle();
+  assert.deepEqual(internalLoads, { '/fixture-video': 1, '/fixture-audio': 1 }, 'editing keeps both media requests unchanged');
   console.log('ok: preview iframe state across edits, moves, gallery/caption, duplicate counts, marks and emoji');
 
 } finally {
