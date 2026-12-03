@@ -48,9 +48,8 @@ adding or changing a measurement.
   a medium's start, progress thresholds and completion, a scroll threshold.
   Events about each occurrence, such as `moment_hover`, are sent every time.
 - **Only what is needed.** Add a parameter when an analysis needs it, not
-  ahead of time. Where GA can count something from events already sent, do
-  not add it to a summary as well: `page_leave` has no count of
-  `media_start`.
+  ahead of time. `page_leave` has no count of `media_start`, since GA can
+  count the `media_start` events themselves.
 - **Impressions.** A moment makes an impression once it stayed viewable for 1
   continuous second while the tab was in the foreground: at least half of its
   area in a list on a page, its disc's centre in the viewport on the gear. A
@@ -88,11 +87,14 @@ adding or changing a measurement.
 
 ## Code
 
-- State lives in an object made for its lifetime (an engagement, a showing, a
-  visit) and dropped at its end, not reset: `GearEngagement`,
+- State for an engagement or a showing lives in an object made for that
+  lifetime and dropped at its end, not reset: `GearEngagement`,
   `PageEngagement`, `ScrollDepthTracker`, `MediaPlaybackTracker`,
-  `ItemListTracker`. It is not kept in `World` or in module variables of
-  `Analytics.ts`.
+  `ItemListTracker`. It is not kept in `World`.
+- Two pieces of state live elsewhere: the moments already sent in a visit to
+  the gear (`Index.impressedMomentPaths_`, emptied when the gear becomes the
+  top again), and the previous page's URL for `page_referrer` (`lastLocation`
+  in `Analytics.ts`).
 
 ## Checking and rollout
 
