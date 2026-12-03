@@ -27,6 +27,7 @@ declare global {
  * - footer_link: moment の下の「えらんだ絵をみる」「お店」
  * - close_button: ページ右上の × ボタン
  * - backdrop: ページの外(歯車の canvas)をクリックして閉じた
+ * - item_list: 本文の一覧(pickup など)の moment を開いた。どの一覧かは select_item の item_list_id で分かる
  * - link: そのほかのサイトの中のリンク(pickup・shop のリンク、本文の中のリンクなど)
  *
  * サイトの中のリンクは、リンクか、それを囲む要素の data-nav-via 属性に、この値を書く(World がリンクを
@@ -43,6 +44,7 @@ const kNavVias = [
   'footer_link',
   'close_button',
   'backdrop',
+  'item_list',
   'link',
 ] as const;
 export type NavVia = typeof kNavVias[number];

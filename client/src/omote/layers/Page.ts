@@ -8,6 +8,7 @@ import { pageTitle } from '../../protocol';
 import PageEngagement from '../PageEngagement';
 import ScrollDepthTracker from '../ScrollDepthTracker';
 import MediaPlaybackTracker from '../MediaPlaybackTracker';
+import ItemListTracker from '../ItemListTracker';
 import YouTubePlaybackSource from '../YouTubePlaybackSource';
 
 // 本文の状態: 待っている、表示できた、取得に失敗した。
@@ -40,6 +41,9 @@ export default abstract class Page extends Layer {
   private scrollDepth_: ScrollDepthTracker | null;
   // この表示で、本文のメディアをどこまで再生したか。scrollDepth_ と同じ時点で作り、離れたら null にする。
   private mediaPlayback_: MediaPlaybackTracker | null;
+  // この表示で、本文の一覧(pickup など)のどの moment を見せ、どれを開いたか。scrollDepth_ と同じ時点で作り、
+  // 離れたら終える。
+  private itemList_: ItemListTracker | null;
   // この表示で、本文の YouTube の動画の再生を mediaPlayback_ に伝える。mediaPlayback_ と同じ時点で作り、離れたら終える。
   private youTubePlaybackSource_: YouTubePlaybackSource | null;
   // 離れたときの本文(.content)の scrollTop。document から外れると .content の scrollTop は 0 になるので、
@@ -70,6 +74,7 @@ export default abstract class Page extends Layer {
     this.engagement_ = null;
     this.scrollDepth_ = null;
     this.mediaPlayback_ = null;
+    this.itemList_ = null;
     this.youTubePlaybackSource_ = null;
     this.scrollTopOnDetach_ = 0;
 
@@ -83,6 +88,9 @@ export default abstract class Page extends Layer {
     this.content_.addEventListener('playing', ev => this.onMediaPlaying_(ev), true);
     this.content_.addEventListener('timeupdate', ev => this.onMediaTimeUpdate_(ev), true);
     this.content_.addEventListener('ended', ev => this.onMediaEnded_(ev), true);
+    // 一覧の moment を開いたとき。本文で受けるので、World がリンクを横取りして遷移させる(page_leave を送る)より
+    // 先に動く。修飾キー付きのクリック(新しいタブで開く)でも、開いたことには違いないので送る。
+    this.content_.addEventListener('click', ev => this.onClick_(ev), false);
 
     contentPromise.then(this.onLoad_.bind(this), this.onError_.bind(this));
   }
@@ -185,6 +193,7 @@ export default abstract class Page extends Layer {
     this.onViewed(via);
     this.scrollDepth_ = new ScrollDepthTracker();
     this.mediaPlayback_ = new MediaPlaybackTracker();
+    this.itemList_ = new ItemListTracker(this.content_);
     this.youTubePlaybackSource_ = new YouTubePlaybackSource(this.content_, this.mediaPlayback_);
     this.measureScroll_();
   }
@@ -202,6 +211,8 @@ export default abstract class Page extends Layer {
     this.pageViewVia_ = null;
     this.scrollDepth_ = null;
     this.mediaPlayback_ = null;
+    this.itemList_?.end();
+    this.itemList_ = null;
     this.youTubePlaybackSource_?.end();
     this.youTubePlaybackSource_ = null;
     this.world.canvas.removeEventListener('mouseup', this.backdropListener_, false);
@@ -221,13 +232,14 @@ export default abstract class Page extends Layer {
     this.engagement_ = new PageEngagement(performance.now());
   }
 
-  /** いまの engagement を終えて送る(page_leave)。engagement が無ければ何もしない。 */
+  /** いまの engagement を終えて送る(一覧の view_item_list と page_leave)。engagement が無ければ何もしない。 */
   private endEngagement_(leaveMethod: analytics.PageLeaveMethod) {
     const engagement = this.engagement_;
     if(engagement === null) {
       return;
     }
     this.engagement_ = null;
+    this.itemList_?.flush();
     engagement.end(performance.now(), leaveMethod, this.scrollDepth_?.maxPercentScrolled ?? 0);
   }
 
@@ -244,6 +256,17 @@ export default abstract class Page extends Layer {
       }
     }
     this.scrollDepth_.measure(this.content_);
+  }
+
+  private onClick_(ev: MouseEvent) {
+    const item = ev.target instanceof Element ? ev.target.closest('[data-item-id]') : null;
+    if(item === null || this.itemList_ === null) {
+      return;
+    }
+    // キーボードで開いたときや element.click() の click は、pointerType が空文字列になる(PointerEvent でない
+    // こともある)。pointerInputOf は空文字列をタッチに含めるので、その前にマウスとして数える。
+    const pointerType = ev instanceof PointerEvent && ev.pointerType !== '' ? ev.pointerType : 'mouse';
+    this.itemList_.select(item, analytics.pointerInputOf(pointerType));
   }
 
   private onMediaPlaying_(ev: Event) {
