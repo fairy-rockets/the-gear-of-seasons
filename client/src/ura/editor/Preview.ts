@@ -14,6 +14,8 @@ export default class Preview {
   constructor(container: HTMLDivElement) {
     this.container_ = container;
     // 複製した img に Twemoji の onerror は引き継がれないため、読み込み失敗時は元の絵文字を表示する。
+    // FIXME: Twemoji の onerror が差分更新後も動くようになったら、この処理を外す。
+    // https://github.com/bigskysoftware/idiomorph/issues/171
     container.addEventListener('error', (event) => {
       const image = event.target;
       if (image instanceof HTMLImageElement && image.matches('img.emoji')) {
