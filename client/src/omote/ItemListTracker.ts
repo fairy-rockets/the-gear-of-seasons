@@ -23,21 +23,32 @@ type ListState = {
  *   <ul data-item-list-id="pickup" data-item-list-name="えらんだ絵" data-nav-via="item_list">
  *     <li><a href="/2024/11/14/13:18:23/" data-item-id="/2024/11/14/13:18:23/" data-item-name="題">…</a></li>
  *
- * 面積の半分以上が 1 秒続けて画面に入った moment を「見せた」とし、開いた moment は時間に関わらず含める
- * (歯車と同じ。そうしないとクリック率が 1 を超える)。送るのは flush のとき(engagement の終わりと、開いたとき)。
+ * 面積の半分以上が、タブが前面にある間に 1 秒続けて画面に入った moment を「見せた」とし、開いた moment は
+ * 時間に関わらず含める(歯車と同じ。そうしないとクリック率が 1 を超える)。送るのは flush のとき
+ * (engagement の終わりと、開いたとき)。
+ *
+ * moment は、一覧の中のリンク(<a>)そのものに data-item-id と data-item-name を付ける。開いたことは、その
+ * リンクのクリックで数える(Page.onClick_)。
  */
 export default class ItemListTracker {
   private readonly lists_: Map<string, ListState>;
   private readonly observer_: IntersectionObserver;
-  // 画面に入ってから kShownAfterMs たつのを待っている item の、タイマーの ID。
+  // いま画面に入っている(面積の半分以上の) item。タブが前面に戻ったとき、これらの 1 秒を数え直す
+  // (IntersectionObserver は、タブが前面に戻っても知らせない)。
+  private readonly visibleItems_: Set<Element>;
+  // 画面に入ってから kShownAfterMs たつのを待っている item の、タイマーの ID。タブが隠れている間は持たない。
   private readonly shownTimerIDs_: Map<Element, number>;
+  private readonly visibilityListener_: () => void;
   constructor(content: HTMLElement) {
     this.lists_ = new Map();
+    this.visibleItems_ = new Set();
     this.shownTimerIDs_ = new Map();
     this.observer_ = new IntersectionObserver(entries => this.onIntersection_(entries), { threshold: kVisibleRatio });
     for (const item of Array.from(content.querySelectorAll<HTMLElement>('[data-item-list-id] [data-item-id]'))) {
       this.observer_.observe(item);
     }
+    this.visibilityListener_ = this.onVisibilityChange_.bind(this);
+    document.addEventListener('visibilitychange', this.visibilityListener_, false);
   }
 
   /** 見せたが、まだ送っていない moment を、一覧ごとに view_item_list で送る。 */
@@ -71,34 +82,58 @@ export default class ItemListTracker {
   /** 離れたときに呼ぶ。見張りとタイマーを止める。何も送らない(送るのは flush)。 */
   end() {
     this.observer_.disconnect();
-    for (const id of this.shownTimerIDs_.values()) {
-      window.clearTimeout(id);
-    }
-    this.shownTimerIDs_.clear();
+    document.removeEventListener('visibilitychange', this.visibilityListener_, false);
+    this.visibleItems_.clear();
+    this.clearShownTimers_();
   }
 
   private onIntersection_(entries: IntersectionObserverEntry[]) {
     for (const entry of entries) {
-      const timerID = this.shownTimerIDs_.get(entry.target);
-      if (timerID !== undefined) {
-        window.clearTimeout(timerID);
-        this.shownTimerIDs_.delete(entry.target);
+      this.clearShownTimer_(entry.target);
+      if (entry.isIntersecting && entry.intersectionRatio >= kVisibleRatio) {
+        this.visibleItems_.add(entry.target);
+        this.startShownTimer_(entry.target);
+      } else {
+        this.visibleItems_.delete(entry.target);
       }
-      if (!entry.isIntersecting || entry.intersectionRatio < kVisibleRatio) {
-        continue;
-      }
-      this.shownTimerIDs_.set(entry.target, window.setTimeout(() => {
-        this.shownTimerIDs_.delete(entry.target);
-        // タブが隠れている間は、画面に入っていても見られていない。
-        if (document.visibilityState === 'hidden') {
-          return;
-        }
-        const found = this.itemOf_(entry.target);
-        if (found !== null) {
-          this.markShown_(found.state, found.moment);
-        }
-      }, kShownAfterMs));
     }
+  }
+
+  // タブが隠れている間は、画面に入っていても見られていないので数えない。前面に戻ったら、画面に入っている
+  // item の 1 秒を、そこから数え直す。
+  private onVisibilityChange_() {
+    this.clearShownTimers_();
+    for (const item of this.visibleItems_) {
+      this.startShownTimer_(item);
+    }
+  }
+
+  private startShownTimer_(item: Element) {
+    if (document.visibilityState === 'hidden') {
+      return;
+    }
+    this.shownTimerIDs_.set(item, window.setTimeout(() => {
+      this.shownTimerIDs_.delete(item);
+      const found = this.itemOf_(item);
+      if (found !== null) {
+        this.markShown_(found.state, found.moment);
+      }
+    }, kShownAfterMs));
+  }
+
+  private clearShownTimer_(item: Element) {
+    const id = this.shownTimerIDs_.get(item);
+    if (id !== undefined) {
+      window.clearTimeout(id);
+      this.shownTimerIDs_.delete(item);
+    }
+  }
+
+  private clearShownTimers_() {
+    for (const id of this.shownTimerIDs_.values()) {
+      window.clearTimeout(id);
+    }
+    this.shownTimerIDs_.clear();
   }
 
   private markShown_(state: ListState, moment: analytics.MomentItem) {

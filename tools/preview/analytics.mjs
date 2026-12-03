@@ -1141,37 +1141,58 @@ await encoded.close();
 // view_item_list で送る。開いた moment は時間に関わらず含め、view_item_list → select_item → page_leave → page_view の順。
 const listPage = await openPage();
 const listItems = list => list.flatMap(e => e.items.map(item => item.item_id));
-// .content の中で、面積の半分以上が見えている item の data-item-id。
+// .content の中で、面積の半分以上が見えている item の data-item-id(IntersectionObserver と同じ面積の比で測る)。
+// 境目に近い(0.4〜0.6)ものは、どちらにも数えられうるので、別に返す。
 const visibleItemIDs = () => listPage.evaluate(() => {
   const box = document.querySelector('.content').getBoundingClientRect();
-  return Array.from(document.querySelectorAll('.pickup-list [data-item-id]')).filter(el => {
+  const sure = [], edge = [];
+  for (const el of document.querySelectorAll('.pickup-list [data-item-id]')) {
     const r = el.getBoundingClientRect();
+    const w = Math.max(0, Math.min(r.right, box.right, innerWidth) - Math.max(r.left, box.left, 0));
     const h = Math.max(0, Math.min(r.bottom, box.bottom, innerHeight) - Math.max(r.top, box.top, 0));
-    return h >= r.height / 2;
-  }).map(el => el.dataset.itemId);
+    const ratio = (w * h) / (r.width * r.height);
+    if (ratio >= 0.6) sure.push(el.dataset.itemId);
+    else if (ratio > 0.4) edge.push(el.dataset.itemId);
+  }
+  return { sure, edge };
 });
+// sent が、sure をすべて含み、sure と edge のほかを含まないこと。
+const assertShown = (sent, { sure, edge }, message) => {
+  assert.ok(sure.every(id => sent.includes(id)) && sent.every(id => sure.includes(id) || edge.includes(id)),
+    `${message}: ${JSON.stringify({ sent, sure, edge })}`);
+};
 const scrollPickup = top => listPage.evaluate(t => { document.querySelector('.content').scrollTop = t; }, top);
 await listPage.goto(`${kOrigin}/pickup/`, { waitUntil: 'domcontentloaded' });
 await waitPageViews(listPage, 1);
 await listPage.waitForSelector('.pickup-list a');
-// 17a) 開いてすぐ見えているものは、1 秒たってから見せたことになる。タブを隠すと(engagement の終わり)送る。
+// 17a) 開いて 1 秒たつ前にタブを隠すと、まだ見せたことにならない(隠れていた時間は 1 秒に入れない)。
+// 前面に戻ってから 1 秒見ると、見せたことになる。タブを隠すと(engagement の終わり)送る。
+await settle(300);
+await setHidden(listPage, true);
 await settle(1500);
+await setHidden(listPage, false);
+await settle(300);
+await setHidden(listPage, true);
+assert.deepEqual(named(await events(listPage), 'view_item_list'), [], '隠れていた時間は 1 秒に入れない');
+await setHidden(listPage, false);
+await settle(2000);
 const firstVisible = await visibleItemIDs();
-assert.ok(firstVisible.length > 0 && firstVisible.length < kPickupItems.length, JSON.stringify(firstVisible));
+assert.ok(firstVisible.sure.length > 0 && firstVisible.sure.length < kPickupItems.length, JSON.stringify(firstVisible));
 await setHidden(listPage, true);
 let lists = named(await events(listPage), 'view_item_list');
 assert.deepEqual(lists.map(e => [e.item_list_id, e.item_list_name]), [['pickup', 'えらんだ絵']]);
-assert.deepEqual(listItems(lists), firstVisible);
-assert.equal(lists[0].items[0].item_name, kPickupItems.find(m => m.path === firstVisible[0]).title);
+const firstSent = listItems(lists);
+assertShown(firstSent, firstVisible, '前面に戻ってから 1 秒見たもの');
+assert.equal(lists[0].items[0].item_name, kPickupItems.find(m => m.path === firstSent[0]).title);
 const pickupLeaves = named(await events(listPage), 'page_leave');
-assert.deepEqual(pickupLeaves.map(e => e.leave_method), ['hidden']);
+assert.deepEqual(pickupLeaves.map(e => e.leave_method), ['hidden', 'hidden', 'hidden']);
 await setHidden(listPage, false);
 // 17b) 1 秒たたずに通り過ぎたものは見せたことにしない。同じ moment は、この表示ではもう送らない。
 await scrollPickup(400);
-await settle(300);
-const passedBy = (await visibleItemIDs()).filter(id => !firstVisible.includes(id));
+await settle(200);
+const passedBy = (await visibleItemIDs()).sure.filter(id => !firstSent.includes(id));
 await scrollPickup(0);
-await settle(1500);
+await settle(2000);
 await setHidden(listPage, true);
 await setHidden(listPage, false);
 lists = named(await events(listPage), 'view_item_list');
@@ -1179,7 +1200,7 @@ assert.equal(lists.length, 1, '同じ moment はもう送らず、通り過ぎ�
 assert.ok(passedBy.length > 0);
 // 17c) 下までスクロールして 1 秒見てから、見えていなかった一番上の moment を開く。開いたものは時間に関わらず含める。
 await scrollPickup(100000);
-await settle(1500);
+await settle(2000);
 const bottomVisible = await visibleItemIDs();
 let listSeen = (await events(listPage)).length;
 await listPage.evaluate(() => document.querySelectorAll('.pickup-list a')[0].click());
@@ -1187,8 +1208,10 @@ await waitPageViews(listPage, 2);
 let listAfter = (await events(listPage)).slice(listSeen);
 assert.deepEqual(listAfter.filter(e => ['view_item_list', 'select_item', 'page_leave', 'page_view'].includes(e.name)).map(e => e.name),
   ['view_item_list', 'select_item', 'page_leave', 'page_view']);
-assert.deepEqual(new Set(listItems(named(listAfter, 'view_item_list'))), new Set([...bottomVisible.filter(id => !firstVisible.includes(id)),
-  ...(firstVisible.includes(kPickupItems[0].path) ? [] : [kPickupItems[0].path])]));
+const openedFirst = listItems(named(listAfter, 'view_item_list'));
+assert.ok(openedFirst.includes(kPickupItems[0].path) || firstSent.includes(kPickupItems[0].path), '開いたものは含める');
+assertShown(openedFirst.filter(id => id !== kPickupItems[0].path),
+  { sure: bottomVisible.sure.filter(id => !firstSent.includes(id)), edge: bottomVisible.edge }, '下までスクロールして見たもの');
 const [selected] = named(listAfter, 'select_item');
 assert.deepEqual([selected.item_list_id, selected.item_list_name, selected.items[0].item_id, selected.input],
   ['pickup', 'えらんだ絵', kPickupItems[0].path, 'mouse']);
@@ -1208,7 +1231,8 @@ listAfter = (await events(listPage)).slice(listSeen);
 assert.deepEqual(listItems(named(listAfter, 'view_item_list')), [reopened]);
 assert.deepEqual(named(listAfter, 'select_item').map(e => e.items[0].item_id), [reopened]);
 await listPage.close();
-// 17e) タップで開くと、select_item の input は touch。
+// 17e) タップで開くと、select_item の input は touch。click が PointerEvent でないブラウザでは、直前の
+// pointerdown から取る。中クリック(新しいタブで開く)でも送る。リンクでない要素のクリックでは送らない。
 const tapPage = await openPage({ touch: true });
 await tapPage.goto(`${kOrigin}/pickup/`, { waitUntil: 'domcontentloaded' });
 await waitPageViews(tapPage, 1);
@@ -1216,6 +1240,27 @@ await tapPage.waitForSelector('.pickup-list a');
 await tapPage.tap('.pickup-list a');
 await waitPageViews(tapPage, 2);
 assert.deepEqual(named(await events(tapPage), 'select_item').map(e => [e.items[0].item_id, e.input]), [[kPickupItems[0].path, 'touch']]);
+await tapPage.goBack();
+await waitPageViews(tapPage, 3);
+const clickWith = (index, events) => tapPage.evaluate((i, evs) => {
+  const link = document.querySelectorAll('.pickup-list a')[i];
+  // 遷移させない。Page(.content)の後、World(document)の前に動く .content-wrapper で止める。
+  const wrapper = document.querySelector('.content-wrapper');
+  const stop = ev => { ev.stopPropagation(); ev.preventDefault(); };
+  wrapper.addEventListener('click', stop);
+  wrapper.addEventListener('auxclick', stop);
+  for (const [type, init] of evs) {
+    const Ctor = type === 'pointerdown' ? PointerEvent : MouseEvent;
+    link.dispatchEvent(new Ctor(type, { bubbles: true, cancelable: true, ...init }));
+  }
+  wrapper.removeEventListener('click', stop);
+  wrapper.removeEventListener('auxclick', stop);
+}, index, events);
+await clickWith(1, [['pointerdown', { pointerType: 'pen' }], ['click', { button: 0 }]]);
+await clickWith(2, [['auxclick', { button: 1 }]]);
+await tapPage.evaluate(() => document.querySelector('.pickup-intro').dispatchEvent(new MouseEvent('click', { bubbles: true })));
+assert.deepEqual(named(await events(tapPage), 'select_item').slice(1).map(e => [e.items[0].item_id, e.input]),
+  [[kPickupItems[1].path, 'pen'], [kPickupItems[2].path, 'mouse']]);
 await tapPage.close();
 
 // 10) WebGL が使えなければ、fatal の exception だけを送る。
