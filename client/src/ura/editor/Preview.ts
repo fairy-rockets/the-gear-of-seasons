@@ -13,7 +13,7 @@ export default class Preview {
   private drawer_: AnnotationDrawer | null;
   constructor(container: HTMLDivElement) {
     this.container_ = container;
-    // Idiomorph が複製する img には Twemoji の onerror が移らない。
+    // 複製した img に Twemoji の onerror は引き継がれないため、読み込み失敗時は元の絵文字を表示する。
     container.addEventListener('error', (event) => {
       const image = event.target;
       if (image instanceof HTMLImageElement && image.matches('img.emoji')) {

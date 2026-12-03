@@ -51,6 +51,7 @@ page.on('request', async request => {
     return request.respond({ status: 404, headers: { 'Cache-Control': 'no-store' } });
   }
   if (path === '/preview') return request.respond({ body: previewBody });
+  if (path.endsWith('/1f436.png')) return request.respond({ status: 404 });
   if (path.endsWith('/1f431.png')) return request.respond({ contentType: 'image/svg+xml',
     body: '<svg xmlns="http://www.w3.org/2000/svg"/>' });
   if (path === '/annotations') return request.respond({ contentType: 'application/json',
@@ -373,6 +374,10 @@ try {
   await render('内部メディアの前の文章を編集', internal);
   await page.waitForNetworkIdle();
   assert.deepEqual(internalLoads, { '/fixture-video': 1, '/fixture-audio': 1 }, 'editing keeps both media requests unchanged');
+  await render('絵文字画像の取得失敗 🐶', internal);
+  await page.waitForNetworkIdle();
+  assert.equal(await page.$eval('#preview .revision', p => p.textContent.includes('🐶')), true,
+    'failed emoji image falls back to Unicode text');
   console.log('ok: preview iframe state across edits, moves, gallery/caption, duplicate counts, marks and emoji');
 
 } finally {
