@@ -276,10 +276,10 @@ export default abstract class Page extends Layer {
     if(item === null || this.itemList_ === null) {
       return;
     }
-    // click が PointerEvent なら、その pointerType。PointerEvent でなければ、直前の pointerdown のもの。
-    // キーボードや element.click() の click は pointerType が空文字列で、pointerdown も無いので、マウスとして
+    // click が PointerEvent なら、その pointerType。PointerEvent でなければ(Safari 18.2 より前)、直前の
+    // pointerdown のもの。キーボードや element.click() の click は pointerType が空文字列なので、マウスとして
     // 数える(pointerInputOf は空文字列をタッチに含めるので、その前に変える)。
-    const pointerType = ev instanceof PointerEvent && ev.pointerType !== '' ? ev.pointerType : lastPointerType ?? 'mouse';
+    const pointerType = ev instanceof PointerEvent ? ev.pointerType : lastPointerType ?? '';
     this.itemList_.select(item, analytics.pointerInputOf(pointerType === '' ? 'mouse' : pointerType));
   }
 
