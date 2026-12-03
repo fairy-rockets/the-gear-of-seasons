@@ -30,9 +30,10 @@
     window.dataLayer = window.dataLayer || [];
     function gtag(){dataLayer.push(arguments);}
     // 運営者の閲覧(ura を開いたブラウザ。server/src/lib/InternalTraffic.ts が Cookie を付ける)。
-    // GA のデータフィルタでレポートから除き、DebugView では見る。どのイベントよりも先に積む。
-    if (document.cookie.split(';').some(function (c) { return c.trim() === 'gear_internal=1'; })) {
-      gtag('set', { traffic_type: 'internal', debug_mode: true });
+    // GA のデータフィルタでレポートから除き、DebugView では見る。traffic_type はどのイベントよりも先に積む。
+    var gearInternal = document.cookie.split(';').some(function (c) { return c.trim() === 'gear_internal=1'; });
+    if (gearInternal) {
+      gtag('set', { traffic_type: 'internal' });
     }
   </script>
 {{#if gaMeasurementID}}
@@ -40,7 +41,8 @@
   <script async src="https://www.googletagmanager.com/gtag/js?id={{gaMeasurementID}}"></script>
   <script>
     gtag('js', new Date());
-    gtag('config', '{{gaMeasurementID}}', { send_page_view: false });
+    // debug_mode は gtag('set') で積んでもイベントに付かず、config で渡したときだけ付く。
+    gtag('config', '{{gaMeasurementID}}', gearInternal ? { send_page_view: false, debug_mode: true } : { send_page_view: false });
   </script>
 {{/if}}
 </head>

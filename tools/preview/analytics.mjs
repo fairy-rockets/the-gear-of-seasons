@@ -1283,7 +1283,8 @@ await settle(500);
 assert.deepEqual(await events(noGL), [{ name: 'exception', description: 'webgl_unsupported', fatal: true }]);
 await noGL.close();
 
-// 11) 運営者の印の Cookie があれば、どのイベントよりも先に traffic_type と debug_mode を set する。
+// 11) 運営者の印の Cookie があれば、どのイベントよりも先に traffic_type を set する(debug_mode は config で渡すので、
+// 測定 ID の無いこのシェルでは確かめられない。OmoteTemplate.spec.ts で見る)。
 // Cookie はこのブラウザのほかのページにも残るので、最後に試す。
 const internal = await openPage();
 await internal.setCookie({ name: 'xgear_internal', value: '1', url: kOrigin });
@@ -1295,7 +1296,7 @@ await internal.setCookie({ name: 'gear_internal', value: '1', url: kOrigin });
 await internal.goto(`${kOrigin}/`, { waitUntil: 'domcontentloaded' });
 await waitPageViews(internal, 1);
 const layer = await internal.evaluate(() => window.dataLayer.map(args => Array.from(args)));
-assert.deepEqual(layer[0], ['set', { traffic_type: 'internal', debug_mode: true }]);
+assert.deepEqual(layer[0], ['set', { traffic_type: 'internal' }]);
 assert.equal(trafficTypeSets(layer).length, 1);
 await internal.close();
 
