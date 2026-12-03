@@ -11,7 +11,8 @@ const date = '2026/10/31 12:00:00';
 const id = '0123456789abcdef0123456789abcdef';
 const media = `<img data-entity="${id}" data-type="image">`;
 const html = `<!doctype html><meta charset="utf-8"><div class="editor-wrapper">
-<input id="title" value="タイトル"><input id="date" value="${date}">
+<input id="title" value="タイトル"><div><input id="date" value="${date}">
+<div id="subject-month-day-menu" hidden><input id="subject-month-day"></div></div>
 <select id="author"><option>宵宮ナギ</option><option>甚三紅もみじ</option></select>
 <select id="status"><option>draft</option><option>published</option></select>
 <select id="tier"><option>normal</option><option>favorite</option></select>
@@ -115,7 +116,7 @@ try {
   assert.equal(await dirty(), false, 'initial load is clean');
   for (const [selector, changed, original, event] of [
     ['#title', '編集', 'タイトル', 'input'], ['#text', '変更', '本文', 'input'],
-    ['#date', '2027/01/01 00:00:00', date, 'input'],
+    ['#date', '2027/01/01 00:00:00', date, 'input'], ['#subject-month-day', '8/15', '', 'input'],
     ['#author', '甚三紅もみじ', '宵宮ナギ', 'change'], ['#status', 'published', 'draft', 'change'],
     ['#tier', 'favorite', 'normal', 'change'], ['#series', 'a,b', 'a, b', 'input'],
     ['#intent', 'ねらい', '', 'input'],
@@ -144,7 +145,32 @@ try {
   await page.click('#save'); await idle();
   assert.equal(await dirty(), false, 'successful SAVE is clean');
   assert.equal(lastSave.intent, null, 'empty intent is sent as null');
+  assert.equal(lastSave.subjectMonthDay, null, 'empty subject month and day is sent as null');
   console.log('ok: native reload/navigation/tab close confirmation and successful SAVE');
+
+  const menuHidden = () => page.$eval('#subject-month-day-menu', el => el.hidden);
+  await page.click('#title');
+  assert.equal(await menuHidden(), true);
+  await page.keyboard.press('Tab');
+  assert.equal(await menuHidden(), false);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'date');
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'subject-month-day');
+  await page.type('#subject-month-day', '8/15');
+  assert.equal(await dirty(), true);
+  await page.keyboard.press('Escape');
+  assert.equal(await menuHidden(), true);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'date');
+  await page.click('#date');
+  assert.equal(await menuHidden(), false);
+  assert.equal(await page.$eval('#subject-month-day', el => el.value), '8/15');
+  await page.click('#text');
+  assert.equal(await menuHidden(), true);
+  await page.click('#save'); await idle();
+  assert.equal(lastSave.subjectMonthDay, '08-15');
+  assert.equal(lastSave.date, date);
+  assert.equal(await dirty(), false);
+  console.log('ok: subject month and day popover and SAVE');
 
   hold = true;
   await page.keyboard.down('Control'); await page.keyboard.press('s'); await page.keyboard.up('Control');
@@ -162,12 +188,14 @@ try {
   await page.keyboard.down('Control'); await page.keyboard.press('s'); await page.keyboard.up('Control');
   await input('#title', '保存中の編集');
   await input('#date', '2027/01/01 00:00:00'); await input('#status', 'published', 'change');
+  await input('#subject-month-day', '');
   await release(); await idle();
   assert.equal(saves, count, 'duplicate SAVE is ignored');
   assert.equal(await page.$eval('#date', el => el.value), '2027/01/01 00:00:00');
   assert.equal(await page.$eval('#status', el => el.value), 'published');
   assert.equal(await dirty(), true, 'edits during SAVE survive');
   await page.click('#save'); await idle(); assert.equal(await dirty(), false);
+  assert.equal(lastSave.subjectMonthDay, null, 'clearing the subject month and day restores automatic placement');
   await input('#intent', 'ねらい\n二行目'); assert.equal(await dirty(), true, 'intent protects changes');
   await page.click('#save'); await idle();
   assert.equal(lastSave.intent, 'ねらい\n二行目'); assert.equal(await dirty(), false);

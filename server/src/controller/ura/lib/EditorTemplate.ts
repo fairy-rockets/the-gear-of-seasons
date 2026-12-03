@@ -8,6 +8,7 @@ type EditorData = {
   title: string;
   author: string;
   date: string;
+  subjectMonthDay: string;
   text: string;
   status: MomentStatus;
   tier: MomentTier;

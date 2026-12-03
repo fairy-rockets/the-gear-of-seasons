@@ -175,7 +175,7 @@ export default class Index extends Layer {
 
       // title
       this.tooltipTitle_.innerHTML = twemoji.parse(m.title, { base: kEmojiURLBase });
-      this.tooltipDate_.innerHTML = m.date;
+      this.tooltipDate_.textContent = m.date;
       this.fixTooltipPosition_();
     }
   }
@@ -430,7 +430,12 @@ export default class Index extends Layer {
     const world = this.world;
     const models: Moment[] = [];
     for(let m of moments) {
-      const model = new Moment(world, m.angle, m.date, m.title, m.path, m.imageURL, m.bodyURL);
+      let label = m.date;
+      if (m.subjectMonthDay !== undefined) {
+        const [month, day] = m.subjectMonthDay.split('-').map(Number);
+        label = `${month}月${day}日`;
+      }
+      const model = new Moment(world, m.angle, label, m.title, m.path, m.imageURL, m.bodyURL);
       model.relocation(models);
       models.push(model);
     }

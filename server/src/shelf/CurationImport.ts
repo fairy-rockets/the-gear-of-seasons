@@ -420,7 +420,7 @@ export async function applyCurationPlan(shelf: Shelf, plan: CurationPlan) {
     await shelf.saveEntityAnnotation(e.annotation);
   }
   for (const m of plan.moments) {
-    const current = await shelf.findMoment(m.timestamp, 'all');
+    const current = await shelf.findMoment(m.timestamp, 'all', true);
     if (current === null) {
       throw new Error(`Moment not found: ${m.label}`);
     }
@@ -430,6 +430,7 @@ export async function applyCurationPlan(shelf: Shelf, plan: CurationPlan) {
       title: current.title,
       originalDate: date,
       date: date,
+      subjectMonthDay: current.subjectMonthDay,
       author: current.author,
       text: current.text,
       status: current.status,

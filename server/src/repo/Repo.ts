@@ -14,6 +14,7 @@ import kConfig from '../Config.js';
 import {
   Moment,
   MomentSummary,
+  GearMomentSummary,
   MomentVisibility,
   parseMomentStatus,
   parseMomentTier,
@@ -259,9 +260,9 @@ where
     const q = `
 insert into moments(
   "timestamp", "title", "author", "text", "icon_id", "status",
-  "tier", "series", "intent"
+  "tier", "series", "intent", "subject_month_day"
 ) values (
-  $1, $2, $3, $4, $5, $6, $7, $8::text[], $9
+  $1, $2, $3, $4, $5, $6, $7, $8::text[], $9, $10
 );`;
     await this.pool.query(q, [
       moment.timestamp.toDate(),
@@ -273,6 +274,7 @@ insert into moments(
       moment.tier,
       moment.series,
       moment.intent,
+      moment.subjectMonthDay,
     ]);
   }
 
@@ -292,7 +294,8 @@ update moments set
   "status" = $6,
   "tier" = $8,
   "series" = $9::text[],
-  "intent" = $10
+  "intent" = $10,
+  "subject_month_day" = $11
 where "timestamp" = $7;
 `;
     const r = await this.pool.query(q, [
@@ -306,6 +309,7 @@ where "timestamp" = $7;
       moment.tier,
       moment.series,
       moment.intent,
+      moment.subjectMonthDay,
     ]);
     return r.rowCount === 1;
   }
@@ -344,28 +348,30 @@ order by timestamp desc;
   }
 
   // 歯車の候補。角度ごとに抽出する前に、可視性とアイコンの有無で絞る。
-  async findMomentSummariesWithIcons(visibility: MomentVisibility): Promise<MomentSummary[]> {
+  async findMomentSummariesWithIcons(visibility: MomentVisibility): Promise<GearMomentSummary[]> {
     // language=PostgreSQL
     const q=`
 select
-  "timestamp", "title", "icon_id", "status"
+  "timestamp", "title", "icon_id", "status", "subject_month_day"
 from moments
   where
     ${momentVisibilityCondition(visibility)}
     and "icon_id" is not null;
 `;
     const { rows } = await this.pool.query(q, []);
-    return rows.map(decodeMomentSummary);
+    return rows.map((row) => ({ ...decodeMomentSummary(row), subjectMonthDay: row['subject_month_day'] as string | null }));
   }
 
-  async findMoment(timestamp: dayjs.Dayjs, visibility: MomentVisibility): Promise<Moment | null> {
+  // forUpdate は、同じトランザクション内で読んだ moment を書き戻すときに使う。
+  async findMoment(timestamp: dayjs.Dayjs, visibility: MomentVisibility, forUpdate = false): Promise<Moment | null> {
     // language=PostgreSQL
     const q=`
 select ${kMomentColumns}
 from moments
   where
     "timestamp" = $1
-    and ${momentVisibilityCondition(visibility)};
+    and ${momentVisibilityCondition(visibility)}
+${forUpdate ? 'for update' : ''};
 `;
     const { rows } = await this.pool.query(q, [timestamp.toDate()]);
     for (const row of rows) {
@@ -500,11 +506,12 @@ insert into entity_annotations (
 }
 
 // decodeMoment が読む列。moment を丸ごと読むクエリはすべてこれを使う（列を読み落とすと、読んだ moment を書き戻したときにその値が消える）。
-const kMomentColumns = `"timestamp", "title", "author", "text", "icon_id", "status", "tier", "series", "intent"`;
+const kMomentColumns = `"timestamp", "title", "author", "text", "icon_id", "status", "tier", "series", "intent", "subject_month_day"`;
 
 function decodeMoment(row: pg.QueryResultRow): Moment {
   return {
     timestamp: dayjs(row['timestamp'] as Date),
+    subjectMonthDay: row['subject_month_day'] as string | null,
     title: row['title'] as string || '',
     author: row['author'] as string || '',
     text: row['text'] as string || '',

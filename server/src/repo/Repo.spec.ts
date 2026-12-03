@@ -41,6 +41,7 @@ const kRow = {
   tier: 'normal',
   series: [],
   intent: null,
+  subject_month_day: null,
 };
 
 const kPublishedOnly = `"status" = 'published'`;
@@ -164,6 +165,7 @@ describe("Repo の moment の可視性", () => {
     tier: 'normal',
     series: [],
     intent: null,
+    subjectMonthDay: null,
   };
 
   it("insertMoment は status を明示して渡す", async () => {
@@ -198,9 +200,10 @@ describe("Repo のキュレーションの項目", () => {
     tier: 'normal',
     series: [],
     intent: null,
+    subjectMonthDay: null,
   };
 
-  const kCurated: Moment = { ...kMoment, tier: 'rough', series: ['魔女hexe'], intent: 'ねらい' };
+  const kCurated: Moment = { ...kMoment, tier: 'rough', series: ['魔女hexe'], intent: 'ねらい', subjectMonthDay: '08-15' };
 
   it("updateMoment（SAVE）はキュレーションの項目も Moment の値をそのまま書く", async () => {
     await repo.updateMoment(kTimestamp, kCurated);
@@ -208,8 +211,9 @@ describe("Repo のキュレーションの項目", () => {
     assert.ok(q.includes(`"tier" = $8`), q);
     assert.ok(q.includes(`"series" = $9::text[]`), q);
     assert.ok(q.includes(`"intent" = $10`), q);
+    assert.ok(q.includes(`"subject_month_day" = $11`), q);
     assert.ok(!q.includes('case'), q);
-    assert.deepStrictEqual(calls[0].args.slice(6), [kTimestamp.toDate(), 'rough', ['魔女hexe'], 'ねらい']);
+    assert.deepStrictEqual(calls[0].args.slice(6), [kTimestamp.toDate(), 'rough', ['魔女hexe'], 'ねらい', '08-15']);
   });
 
   it("updateMoment は moment が無ければ false を返す", async () => {
@@ -220,9 +224,9 @@ describe("Repo のキュレーションの項目", () => {
   it("insertMoment はキュレーションの項目も Moment の値をそのまま書く", async () => {
     await repo.insertMoment(kCurated);
     const q = calls[0].q;
-    assert.ok(q.includes(`"tier", "series", "intent"`), q);
+    assert.ok(q.includes(`"tier", "series", "intent", "subject_month_day"`), q);
     assert.ok(q.includes(`$8::text[]`), q);
-    assert.deepStrictEqual(calls[0].args.slice(6), ['rough', ['魔女hexe'], 'ねらい']);
+    assert.deepStrictEqual(calls[0].args.slice(6), ['rough', ['魔女hexe'], 'ねらい', '08-15']);
   });
 
   it("findMoment はキュレーションの項目も読む", async () => {
@@ -238,6 +242,15 @@ describe("Repo のキュレーションの項目", () => {
     assert.strictEqual((await repo.findMoment(kTimestamp, 'all'))?.intent, 'ねらい');
     calls = stubPool(repo, [kRow]);
     assert.strictEqual((await repo.findMoment(kTimestamp, 'all'))?.intent, null);
+  });
+
+  it("題材の月日は moment と歯車の候補に載せる", async () => {
+    calls = stubPool(repo, [{ ...kRow, subject_month_day: '02-29' }]);
+    assert.strictEqual((await repo.findMoment(kTimestamp, 'all', true))?.subjectMonthDay, '02-29');
+    assert.match(calls[0].q, /"subject_month_day"/);
+    assert.match(calls[0].q, /for update/);
+    assert.strictEqual((await repo.findMomentSummariesWithIcons('published'))[0].subjectMonthDay, '02-29');
+    assert.match(calls[1].q, /"subject_month_day"/);
   });
 
   it("DB に知らない tier があれば例外にする", async () => {

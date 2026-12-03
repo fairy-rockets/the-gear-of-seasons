@@ -30,6 +30,7 @@ class StubShelf {
   async findMoment(_timestamp: dayjs.Dayjs): Promise<Moment> {
     return {
       timestamp: kTimestamp,
+      subjectMonthDay: null,
       title: '野生の冷蔵庫',
       author: '宵宮ナギ',
       text: 'at Ushiku, Ibaraki.',

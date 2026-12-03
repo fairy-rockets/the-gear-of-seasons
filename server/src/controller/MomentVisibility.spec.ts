@@ -8,7 +8,7 @@ import * as fml from '../lib/fml.js';
 import * as protocol from '../lib/protocol.js';
 import Shelf from '../shelf/Shelf.js';
 import { momentListItem } from '../shelf/MomentList.js';
-import { Moment, MomentSummary, MomentVisibility, formatMomentPath } from '../shelf/Moment.js';
+import { GearMomentSummary, Moment, MomentSummary, MomentVisibility, formatMomentPath, formatMomentTime } from '../shelf/Moment.js';
 
 import MomentController from './omote/MomentController.js';
 import PickupController from './omote/PickupController.js';
@@ -17,6 +17,8 @@ import SitemapController from './omote/SitemapController.js';
 import MomentBodyController from './both/MomentBodyController.js';
 import EditController from './ura/EditController.js';
 import MomentListController from './ura/MomentListController.js';
+import PreviewController from './ura/PreviewController.js';
+import SaveController from './ura/SaveController.js';
 import NewController from './ura/NewController.js';
 
 // 下書きが omote に漏れないことを、controller の単位で固定する。
@@ -30,6 +32,7 @@ const kPublishedB = dayjs('2024-11-20T22:23:01+09:00');
 function moment(timestamp: dayjs.Dayjs, status: Moment['status']): Moment {
   return {
     timestamp,
+    subjectMonthDay: timestamp.isSame(kPublishedA) ? '08-15' : null,
     title: `${status}-${timestamp.date()}`,
     author: '宵宮ナギ',
     text: 'ほんぶん',
@@ -70,8 +73,10 @@ class StubShelf {
     const found = this.visible(visibility).filter((m) => m.timestamp!!.isAfter(timestamp));
     return found.length > 0 ? StubShelf.summary(found[0]) : null;
   }
-  async findMomentSummariesWithIcons(visibility: MomentVisibility): Promise<MomentSummary[]> {
-    return this.visible(visibility).filter((m) => m.iconID !== undefined).map(StubShelf.summary);
+  async findMomentSummariesWithIcons(visibility: MomentVisibility): Promise<GearMomentSummary[]> {
+    return this.visible(visibility).filter((m) => m.iconID !== undefined).map((m) => ({
+      ...StubShelf.summary(m), subjectMonthDay: m.subjectMonthDay,
+    }));
   }
   async findAllMomentSummaries(visibility: MomentVisibility): Promise<MomentSummary[]> {
     return this.visible(visibility).map(StubShelf.summary);
@@ -144,6 +149,21 @@ describe("omote は公開済みの moment だけを扱う", () => {
     assertOnly(shelf, 'published');
   });
 
+  it("/moments/random の角度は題材の月日を優先し、URL と日時には作品の日時を使う", async () => {
+    const c = await RandomSelectionController.create(new StubShelf().asShelf());
+    const r = await call(c.handle.bind(c), { query: {} });
+    const result = r.body as protocol.Moment.Search.Response[];
+    const summer = result.find((m) => m.path === kPublishedAPath)!;
+    assert.strictEqual(summer.date, formatMomentTime(kPublishedA));
+    assert.strictEqual(summer.subjectMonthDay, '08-15');
+    assert.strictEqual(summer.bodyURL, `/moment${kPublishedAPath}`);
+    assert.strictEqual(summer.angle, 227 / 366 * Math.PI * 2);
+    const automatic = result.find((m) => m.path === kPublishedBPath)!;
+    const start = kPublishedB.startOf('year');
+    assert.strictEqual(automatic.angle, kPublishedB.diff(start) / kPublishedB.endOf('year').diff(start) * Math.PI * 2);
+    assert.strictEqual(automatic.subjectMonthDay, undefined);
+  });
+
   it("/sitemap.xml に下書きが出ない", async () => {
     const shelf = new StubShelf();
     const c = await SitemapController.create(shelf.asShelf());
@@ -173,6 +193,25 @@ describe("ura は下書きも扱う", () => {
     assert.strictEqual(r.statusCode, 200);
     assert.ok((r.body as string).includes('<option value="draft" selected>'), r.body);
     assertOnly(shelf, 'all');
+  });
+
+  it("編集画面は題材の月日を月/日で表示する", async () => {
+    const c = await EditController.create(asset, new StubShelf().asShelf());
+    const r = await call(c.handle.bind(c), { url: kPublishedAPath });
+    assert.match(r.body as string, /id="subject-month-day"[^>]*value="08\/15"/);
+  });
+
+  it("SAVE とプレビューは題材の月日の省略・不正値を拒否する", async () => {
+    const shelf = new StubShelf().asShelf();
+    const save = await SaveController.create(shelf);
+    const preview = await PreviewController.create(shelf);
+    for (const body of [{}, { subjectMonthDay: '04-31' }, { subjectMonthDay: '8-15' }, { subjectMonthDay: 815 }]) {
+      for (const controller of [save, preview]) {
+        const r = await call(controller.handle.bind(controller), { body });
+        assert.strictEqual(r.statusCode, 400);
+        assert.match(r.body.message, /題材の月日/);
+      }
+    }
   });
 
   it("本文の断片も下書きを返す", async () => {

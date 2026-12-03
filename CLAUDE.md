@@ -94,7 +94,7 @@ The schema is defined by the Flyway migrations `db/flyway_data/sql/V*__*.sql`:
 
 | Table | Contents |
 | --- | --- |
-| `moments` | Keyed by timestamp; title, author and body text; `status` (draft/published); curation fields `tier` (`favorite`: the author is pleased with it, `normal`, `rough`) and `series`; `intent` (the aim of the work, an interpretation or a look back; NULL means not entered), which only ura and the curation export/import handle and omote never shows. |
+| `moments` | Keyed by timestamp; `subject_month_day` (optional `MM-DD` for gear placement); title, author and body text; `status` (draft/published); curation fields `tier` (`favorite`: the author is pleased with it, `normal`, `rough`) and `series`; `intent` (the aim of the work, an interpretation or a look back; NULL means not entered), which only ura and the curation export/import handle and omote never shows. |
 | `entities` | Media keyed by md5 hash; image/video/audio type and medium/icon derivative ids. `location` is `internal` (the original is in `_storage/original`) or `external` (kept outside the server, e.g. a video on YouTube; only videos can be external); it has no default, so every INSERT sets it. `mime_type` is the type of the original, so it is non-NULL exactly for internal entities. `external_ref` (jsonb) is non-NULL exactly for external entities and holds what that platform needs to point at it, at least `platform` (YouTube: `{"platform": "youtube", "id": "<11-character video ID>"}`); the app validates the rest per platform. For external videos `width`/`height` are the embed size, used only as the aspect ratio. |
 | `entity_annotations` | One row per entity: the per-media curation fields. `methods` (how it was made: an unordered set of the ENUM `annotation_method` — `draw`, `capture`, `render`, `generate`, `compose` — kept non-empty, without duplicates and in that order), `materials` (the materials used, a free `text[]`, only when `methods` includes `draw`), `subject` (what the work is of), alt, description, tags, palette, characters, `note` (a remark) and `human_verified` (a person entered and checked every field the entity type has, whether or not it started from an automatic draft). Images and videos, including external ones, have every field; audio has all but `materials`, `palette` and `characters`. NULL means "not entered". |
 
@@ -111,7 +111,7 @@ Long videos are kept outside the server (for now only on YouTube) and shown in m
 
 ### Gear selection (omote)
 
-`GET /moments/random` takes published moments with icons and groups them into 24 equal angular sectors, using the moment's position within its own year as its display angle. It picks one moment per non-empty sector per round, up to six rounds (144 moments). Within a round, it prefers candidates at least half a sector away from moments already picked in that round, including across the year boundary. The optional `size` query parameter lowers the total limit.
+`GET /moments/random` takes published moments with icons and groups them into 24 equal angular sectors, using each moment's position within its own year as its angle when `subject_month_day` is NULL. A specified month and day uses its position in a fixed 366-day year and appears as a month and day in the gear tooltip. The moment's timestamp supplies its URL, detail page date and chronological order. It picks one moment per non-empty sector per round, up to six rounds (144 moments). Within a round, it prefers candidates at least half a sector away from moments already picked in that round, including across the year boundary. The optional `size` query parameter lowers the total limit.
 
 ### Analytics (omote)
 
@@ -156,6 +156,8 @@ The moment SAVE (`Shelf.updateMoment`) writes every moment column, including the
 
 `intent` is entered in 意図 below the body, a `<details>` that starts closed; its textarea can be resized vertically. An empty field is saved as NULL. `Moment.Save.Request` requires `intent` (`null` when empty), so a request from a page that does not send it fails instead of clearing the value.
 
+Clicking or tabbing to the date field opens the 題材の月日 popover below it. The field accepts a month and day such as `8/15`, including February 29. Clearing it restores automatic gear placement. Esc or moving outside the popover and date field closes it while retaining the input. The shared SAVE and preview request requires `subjectMonthDay`, in `MM-DD` form or `null` when empty.
+
 The ⬆ button opens a submenu (built by `client/src/ura/editor/Uploader.ts`) with ファイル, which uploads files through `POST /upload` as dragging and dropping does, and a URL field. Enter in the URL field sends `POST /embed` with JSON `{url}`; the server makes the external video entity (see "External videos") and, like `/upload`, returns the fml to insert (`[video entity="…"]`) as text/plain. Unsupported URLs and failed fetches return `{statusCode, error, message}` (400, 502, or 503 without an API key), shown as a toast. The submenu closes on a click outside it, on Esc, when focus moves to an element outside it and the ⬆ button, and when the window loses focus (which is also how a click inside the preview's YouTube iframe closes it).
 
 Each medium in the editor preview (`<img>`/`<video>`/`<audio>`, or the `<iframe>` of an external video, with `data-entity` and `data-type`) has a mark showing its `annotationState`: unentered, unverified or verified. The states, selectable values and fields available for each entity type are defined in `lib/protocol.ts`, shared with the client.
@@ -198,7 +200,7 @@ Values already in the database that differ from the file are reported as conflic
 
 Pass `-` to read the file from stdin, so it need not be copied into the container: `docker compose exec -T the-gear-of-seasons node server/dist/cmd/import-curation.js - [--apply] [--overwrite] < curation.yaml`.
 
-It reads the current values without locking them, so a moment or annotation saved in ura while it runs can be overwritten: do not edit in ura during an import. For the same reason a plan printed without `--apply` is not guaranteed to match what a later `--apply` writes; check what was written in the `--apply` run's own output. Every SAVE also writes the curation fields as the editor shows them, so saving from a tab opened before the import puts back the `tier`, `series` and `intent` the import changed.
+The plan reads without locking. When applying it, the import locks each moment row it writes while reading and preserving the current `subject_month_day`. Edits in ura can still conflict with the planned curation changes, so avoid editing in ura during an import. For the same reason a plan printed without `--apply` is not guaranteed to match what a later `--apply` writes; check what was written in the `--apply` run's own output. Every SAVE also writes the curation fields as the editor shows them, so saving from a tab opened before the import puts back the `tier`, `series` and `intent` the import changed.
 
 ### Tools
 

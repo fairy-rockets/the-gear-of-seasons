@@ -4,7 +4,7 @@ import dayjs from 'dayjs';
 import * as protocol from '../../lib/protocol.js';
 
 import Shelf from '../../shelf/Shelf.js';
-import {formatMomentPath, formatMomentTime} from '../../shelf/Moment.js';
+import {formatMomentPath, formatMomentTime, subjectMonthDayYearFraction} from '../../shelf/Moment.js';
 
 const kFullTurn = Math.PI * 2;
 const kSectorCount = 24;
@@ -36,8 +36,13 @@ export default class RandomSelectionController {
     const moments = size === 0 ? [] : await this.shelf.findMomentSummariesWithIcons('published');
     const candidates = [];
     const yearBounds = new Map<number, {start: dayjs.Dayjs, length: number}>();
-    for (const {timestamp, iconID, title} of moments) {
+    for (const {timestamp, iconID, title, subjectMonthDay} of moments) {
       if (iconID === undefined || timestamp === undefined || !timestamp.isValid()) {
+        continue;
+      }
+      if (subjectMonthDay !== null) {
+        const angle = subjectMonthDayYearFraction(subjectMonthDay) * kFullTurn;
+        candidates.push({angle, timestamp, iconID, title, subjectMonthDay});
         continue;
       }
       const year = timestamp.year();
@@ -48,14 +53,15 @@ export default class RandomSelectionController {
         yearBounds.set(year, bounds);
       }
       const angle = (timestamp.diff(bounds.start) / bounds.length) * kFullTurn;
-      candidates.push({angle, timestamp, iconID, title});
+      candidates.push({angle, timestamp, iconID, title, subjectMonthDay});
     }
     const results: protocol.Moment.Search.Response[] = selectSeasonalMoments(candidates, size).map(
-      ({angle, timestamp, iconID, title}) => {
+      ({angle, timestamp, iconID, title, subjectMonthDay}) => {
         const path = formatMomentPath(timestamp);
         return {
           angle,
           date: formatMomentTime(timestamp),
+          ...(subjectMonthDay === null ? {} : {subjectMonthDay}),
           title,
           path,
           imageURL: `/entity/${iconID}/icon`,

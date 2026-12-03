@@ -91,6 +91,7 @@ export namespace Moment {
       title: string;
       originalDate: string | null;
       date: string | null;
+      subjectMonthDay: string | null;
       author: string;
       text: string;
       status: MomentStatus;
@@ -110,6 +111,7 @@ export namespace Moment {
     export type Response = {
       angle: number;
       date: string;
+      subjectMonthDay?: string;
       title: string;
       path: string;
       imageURL: string;

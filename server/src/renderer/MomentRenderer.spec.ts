@@ -117,6 +117,7 @@ describe("MomentRenderer.render", () => {
   const render = (text: string, renderer = new MomentRenderer(shelf), intent: string | null = null) => {
     const moment: Moment = {
       timestamp: dayjs('2020-01-01 00:00:00'),
+      subjectMonthDay: null,
       title: 'title',
       author: 'author',
       text: text,

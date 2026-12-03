@@ -22,6 +22,7 @@ import { EntityAnnotation, validateEntityAnnotation } from './EntityAnnotation.j
 import {
   Moment,
   MomentSummary,
+  GearMomentSummary,
   MomentVisibility,
   formatMomentTime,
   momentIconID,
@@ -455,6 +456,7 @@ class Shelf {
     }
     return {
       timestamp: timestamp,
+      subjectMonthDay: req.subjectMonthDay,
       title: req.title,
       author: req.author,
       text: req.text,
@@ -481,11 +483,11 @@ class Shelf {
     return moments.map((m, i) => momentListItem(m, docs[i], annotations));
   }
 
-  async findMoment(timestamp: dayjs.Dayjs, visibility: MomentVisibility): Promise<Moment | null> {
-    return await this.repo.findMoment(timestamp, visibility);
+  async findMoment(timestamp: dayjs.Dayjs, visibility: MomentVisibility, forUpdate = false): Promise<Moment | null> {
+    return await this.repo.findMoment(timestamp, visibility, forUpdate);
   }
 
-  async findMomentSummariesWithIcons(visibility: MomentVisibility): Promise<MomentSummary[]> {
+  async findMomentSummariesWithIcons(visibility: MomentVisibility): Promise<GearMomentSummary[]> {
     return await this.repo.findMomentSummariesWithIcons(visibility);
   }
 

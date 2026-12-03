@@ -4,7 +4,7 @@ import { FastifyReply, FastifyRequest } from 'fastify';
 import * as protocol from '../../lib/protocol.js';
 
 import Shelf from '../../shelf/Shelf.js';
-import {formatMomentPath, formatMomentTime} from '../../shelf/Moment.js';
+import {formatMomentPath, formatMomentTime, isSubjectMonthDay, kSubjectMonthDayError} from '../../shelf/Moment.js';
 import MomentRenderer from '../../renderer/MomentRenderer.js';
 
 export default class SaveController {
@@ -19,7 +19,11 @@ export default class SaveController {
   }
   async handle(req: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
     const now = dayjs();
-    const moment = await this.shelf.updateMoment(req.body as protocol.Moment.Save.Request);
+    const raw = req.body as protocol.Moment.Save.Request;
+    if (!isSubjectMonthDay(raw?.subjectMonthDay)) {
+      return reply.code(400).send({ message: kSubjectMonthDayError });
+    }
+    const moment = await this.shelf.updateMoment(raw);
     if (moment.timestamp === undefined) {
       return reply
         .type('plain/text;charset=UTF-8')

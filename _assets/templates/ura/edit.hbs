@@ -2,7 +2,14 @@
   <div class="editor-wrapper">
     <input class="editor-title" type="text" name="title" id="title" placeholder="タイトル" {{#if title}}value="{{title}}"{{/if}} />
     <div class="editor-bar">
-      <input class="editor-date" type="text" name="date" id="date" placeholder="2112/09/03 15:33:44" {{#if date}}value="{{date}}"{{/if}} />
+      <div class="subject-month-day-anchor">
+        <input class="editor-date" type="text" name="date" id="date" aria-label="作品の日時" aria-controls="subject-month-day-menu" placeholder="2112/09/03 15:33:44" {{#if date}}value="{{date}}"{{/if}} />
+        <div class="subject-month-day-menu" id="subject-month-day-menu" hidden>
+          <label for="subject-month-day">題材の月日</label>
+          <input type="text" id="subject-month-day" placeholder="8/15" aria-describedby="subject-month-day-help" {{#if subjectMonthDay}}value="{{subjectMonthDay}}"{{/if}} />
+          <small id="subject-month-day-help">歯車での位置を指定します。空欄なら作品の日時に合わせます。</small>
+        </div>
+      </div>
       <select name="author" id="author">
         <option value="宵宮ナギ" {{#if (eq author "宵宮ナギ")}}selected{{/if}}>宵宮ナギ</option>
         <option value="甚三紅もみじ" {{#if (eq author "甚三紅もみじ")}}selected{{/if}}>甚三紅もみじ</option>

@@ -33,6 +33,7 @@ export default class EditController {
         title: moment.title,
         author: moment.author,
         date: formatMomentTime(moment.timestamp!!),
+        subjectMonthDay: moment.subjectMonthDay?.replace('-', '/') ?? '',
         text: moment.text,
         status: moment.status,
         tier: moment.tier,
