@@ -1,4 +1,4 @@
-import Idiomorph from 'idiomorph';
+import { Idiomorph } from 'idiomorph';
 import twemoji from 'twemoji';
 import AnnotationDrawer, { kEntityID } from './AnnotationDrawer';
 import Editor from './Editor';

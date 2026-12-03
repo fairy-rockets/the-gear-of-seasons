@@ -20,7 +20,13 @@ const config: webpack.Configuration = {
   module: {
     rules: [{
       test: /\.ts$/,
-      use: 'ts-loader'
+      use: {
+        loader: 'ts-loader',
+        options: {
+          // Idiomorph は ESM エントリーポイントを公開している。
+          compilerOptions: { module: 'ESNext', moduleResolution: 'Bundler' }
+        }
+      }
     }]
   },
   resolve: {
