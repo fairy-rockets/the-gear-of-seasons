@@ -196,7 +196,7 @@ async function main(args) {
     state = await readState(api, target);
   }
   const { definitionsDiffer, enhancedDiffers } = report(state);
-  console.log('データフィルタ(内部トラフィック・デベロッパー トラフィック)は API に無いので、画面で確かめる。');
+  console.log('データフィルタは API に無いので、画面で確かめる(デベロッパー トラフィックは有効、内部トラフィックは無効)。');
   // --apply では、そのコマンドが扱うもの(直せないスコープ違いを含む)の違いだけを失敗に数える。
   // 拡張計測を変える時期は #120 の「反映の順番」に従うので、definitions --apply の後に違っていても失敗ではない。
   const failed = {
