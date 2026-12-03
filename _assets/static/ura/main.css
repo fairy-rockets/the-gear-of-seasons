@@ -583,7 +583,7 @@ div.toast {
   overflow-x: hidden;
 }
 
-/* 後に読まれる moment.css の .embed には、詳細度で勝つ */
+/* 後に読まれる moment.css の .moment-body .embed には、詳細度で勝つ */
 #preview audio.embed {
   width: 100%;
 }

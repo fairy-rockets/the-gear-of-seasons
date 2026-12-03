@@ -1,19 +1,16 @@
-/* 表の本文（.content-wrapper .content）と裏のプレビュー（#preview）で共通の本文スタイル。
-   表と裏のどちらの main.css よりも後に読まれる。
-   範囲を :is() でまとめると詳細度が #preview の側に揃って上がり、main.css に残した上書き（audio）に勝ってしまう。
-   main.css から移した規則ではセレクタを並べ、それぞれの詳細度を保つ。
-   後半の :is() でまとめた規則は、これらの規則に勝たせるためのもの。
-   表の範囲は .content ではなく .content-wrapper .content とする。裏はページ全体を .content で包んでいるため。 */
+/* 本文のスタイル。.moment-body は、表では本文を表示する .content-wrapper .content、
+   裏ではエディタの #preview。表と裏のどちらの main.css よりも後に読まれる。 */
 
-.content-wrapper .content .embed:not(:last-child),
-.content-wrapper .content a:not(:last-child) > .embed,
-#preview .embed:not(:last-child),
-#preview a:not(:last-child) > .embed {
+.moment-body {
+  container-type: size;
+}
+
+.moment-body .embed:not(:last-child),
+.moment-body a:not(:last-child) > .embed {
   margin-bottom: 0.5em;
 }
 
-.content-wrapper .content .embed,
-#preview .embed {
+.moment-body .embed {
   width: auto;
   height: auto;
   display: block;
@@ -24,28 +21,24 @@
 }
 
 /* 縦横比（aspect-ratio）と幅の上限（max-width）は、レンダラが埋め込みの大きさから inline で付ける */
-.content-wrapper .content iframe.embed.external,
-#preview iframe.embed.external {
+.moment-body iframe.embed.external {
   width: 100%;
   height: auto;
   border: 0;
 }
 
-.content-wrapper .content .moment-info::after,
-#preview .moment-info::after {
+.moment-body .moment-info::after {
   clear: both;
   content: "";
   display: block;
 }
 
-.content-wrapper .content .moment-date,
-#preview .moment-date {
+.moment-body .moment-date {
   font-size: small;
   font-weight: 800;
 }
 
-.content-wrapper .content .moment-author,
-#preview .moment-author {
+.moment-body .moment-author {
   float: right;
 }
 
@@ -59,18 +52,13 @@
   overflow-wrap: anywhere;
 }
 
-.content-wrapper .content,
-#preview {
-  container-type: size;
-}
-
 /* キャプションやグリッドを含む親要素ではなく、本文の表示領域を高さの上限にする。 */
-:is(.content-wrapper .content, #preview) :is(.media-figure, .media-gallery) .embed {
+.moment-body :is(.media-figure, .media-gallery) .embed {
   max-height: 100cqh;
 }
 
 /* 外部 iframe は列幅いっぱいに広がるため、高さの上限を幅にも換算する。 */
-:is(.content-wrapper .content, #preview) :is(.media-figure, .media-gallery) iframe.embed.external {
+.moment-body :is(.media-figure, .media-gallery) iframe.embed.external {
   width: min(100%, calc(100cqh * var(--embed-aspect-ratio)));
 }
 
