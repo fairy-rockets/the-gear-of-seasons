@@ -87,3 +87,28 @@ about-us・お店・えらんだ絵の本文は実物のファイルを使うの
 ```sh
 docker run --rm -v "$PWD:/app:ro" gears-shot node /app/tools/preview/analytics.mjs
 ```
+
+## 本番が GA4 に送るものの確認
+
+`analytics-prod.mjs` は、本番の hexe.net を運営者の印の Cookie(`gear_internal=1`)付きで開き、gtag.js が GA4 に送る
+`/g/collect` を拾って、omote が `window.dataLayer` に積んだイベントと 1 件ずつ突き合わせる。比べるのは次のもの。
+
+- イベント名とパラメータ(文字列は `ep.*`、数値は `epn.*`)、`items`(`pr1…`)
+- `page_location`・`page_title`・`page_referrer`(`dl`・`dt`・`dr`)。`page_view` の後のイベントは、`gtag('set')` した `page_location`・`page_title` で送られているか
+- どのイベントにも運営者の印(`tt=internal` と `ep.debug_mode=true`)が付いているか
+- 積んでいないのに送られたもの。拡張計測の離脱クリック(`click` で `outbound=true`)と `user_engagement` のほかは、二重に数えるおそれがあるので食い違いにする。
+  拡張計測の設定そのもの(ページの変更・スクロール数・動画エンゲージメントが OFF か)は、ここではなく [`tools/ga4-admin`](../ga4-admin/README.md) で確かめる
+
+`analytics.mjs` と違い、本物の GA にイベントを送る。運営者の印が付くので、レポートからは外れ、DebugView には出る。
+本番に出した後、計測を足したり変えたりしたときに走らせる。
+
+```sh
+docker run --rm -v "$PWD:/app:ro" gears-shot node /app/tools/preview/analytics-prod.mjs              # すべてのシナリオ
+docker run --rm -v "$PWD:/app:ro" gears-shot node /app/tools/preview/analytics-prod.mjs shop youtube # 選んだシナリオだけ
+```
+
+- シナリオは `gear`(歯車)・`pickup`(えらんだ絵)・`shop`(外のリンク)・`video`・`audio`・`youtube`。
+  動画・音声・YouTube は本番の moment を使うので、消えたり中身が変わったりしたら、スクリプトの先頭の定数を差し替える。
+- 食い違いがあれば `✗` を出し、1 で終わる。
+- 隠す(`visibilitychange`)ことでページの最後のイベントを出させ、gtag.js がまとめて送るのを 12 秒待つ。
+- User-Agent から `HeadlessChrome` を外している。名乗ったままだと、GA4 はボットとして捨て、DebugView にも出ない。
