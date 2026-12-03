@@ -4,9 +4,9 @@
   一見かわいくて、よく見るとすこし翳りのある、hexe（魔女）の世界。<br>
   気に入った絵があったら、そっと灯りをたどってみてください。
 </p>
-<ul class="pickup-list">
+<ul class="pickup-list" data-item-list-id="pickup" data-item-list-name="えらんだ絵" data-nav-via="item_list">
   {{#each moments}}
-  <li><a href="{{path}}"><img src="{{imageURL}}" alt="{{title}}" loading="lazy"><span class="pickup-title">{{title}}</span></a></li>
+  <li><a href="{{path}}" data-item-id="{{path}}" data-item-name="{{title}}"><img src="{{imageURL}}" alt="{{title}}" loading="lazy"><span class="pickup-title">{{title}}</span></a></li>
   {{/each}}
 </ul>
 <hr>
