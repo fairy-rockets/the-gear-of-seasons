@@ -81,13 +81,13 @@ export default class MomentsTracker {
    * engagement の終わり。乗せている途中の moment はここで離れたことにし、溜めた分を view_item_list で送る。
    * gear_leave に入れる数を返す。
    */
-  end(now: number): { hoverCount: number, hoverMs: number, shownCount: number } {
+  end(now: number): { hoverCount: number, hoverMs: number, impressionCount: number } {
     this.endHover_(now, false);
     analytics.viewMomentList(this.momentList_, this.unsentImpressions_);
     return {
       hoverCount: this.totalHoverCount_,
       hoverMs: this.totalHoverMs_,
-      shownCount: this.unsentImpressions_.length,
+      impressionCount: this.unsentImpressions_.length,
     };
   }
 

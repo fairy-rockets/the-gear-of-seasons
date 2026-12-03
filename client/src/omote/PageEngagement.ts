@@ -9,10 +9,18 @@ import * as analytics from './Analytics';
  */
 export default class PageEngagement {
   private readonly startedAt_: number;
+  // この engagement で送った media_start の数。
+  private mediaStartCount_: number;
   private ended_: boolean;
   constructor(now: number) {
     this.startedAt_ = now;
+    this.mediaStartCount_ = 0;
     this.ended_ = false;
+  }
+
+  /** この engagement の間に、media_start を 1 件送った。 */
+  addMediaStart() {
+    ++this.mediaStartCount_;
   }
 
   /** この engagement を終え、page_leave を送る。2 回目は例外を投げる(二重に送らないため)。 */
@@ -25,6 +33,7 @@ export default class PageEngagement {
       leaveMethod,
       pageMs: now - this.startedAt_,
       maxPercentScrolled,
+      mediaStartCount: this.mediaStartCount_,
     });
   }
 }

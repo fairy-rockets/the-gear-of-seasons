@@ -202,7 +202,8 @@ export default abstract class Page extends Layer {
   private startViewing_(via: analytics.NavVia) {
     this.onViewed(via);
     this.scrollDepth_ = new ScrollDepthTracker();
-    this.mediaPlayback_ = new MediaPlaybackTracker();
+    // タブが隠れている間(engagement が無いとき)に始まった再生は、どの engagement にも数えない。
+    this.mediaPlayback_ = new MediaPlaybackTracker(() => this.engagement_?.addMediaStart());
     this.itemList_ = new ItemListTracker(this.content_);
     this.youTubePlaybackSource_ = new YouTubePlaybackSource(this.content_, this.mediaPlayback_);
     this.measureScroll_();
