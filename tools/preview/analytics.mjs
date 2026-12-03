@@ -976,7 +976,10 @@ assert.deepEqual(await youTubePage.evaluate(() => window.fakePlayers.map(p => do
 assert.equal(await youTubePage.evaluate(() => window.fakePlayers[1].iframe.src), kYouTubeEmbed);
 await setYouTubeState(0, kPlaying, 0);
 assert.deepEqual((await youTubeEvents()).slice(youTubeSeen), [], '前の表示のプレイヤーの状態は捨てる');
+// タブが隠れている間に始まった再生は、media_start は送るが、どの engagement の media_start_count にも数えない。
+await setHidden(youTubePage, true);
 await setYouTubeState(1, kPlaying, 0);
+await setHidden(youTubePage, false);
 assert.deepEqual(mediaLog((await youTubeEvents()).slice(youTubeSeen)), [['media_start', 'yt']]);
 assert.equal(await youTubePage.evaluate(() => document.querySelectorAll('script[src="https://www.youtube.com/iframe_api"]').length), 1);
 // 15e) 離れたら、再生していても位置を読まない。
@@ -987,9 +990,10 @@ await setYouTubeTime(1, 90);
 await settle(1300);
 await setYouTubeState(1, kEnded);
 assert.deepEqual((await youTubeEvents()).slice(youTubeSeen), [], '離れたページの YouTube は送らない');
-// YouTube の media_start も、page_leave の media_start_count に数える(前の表示のプレイヤーの状態は数えない)。
+// YouTube の media_start も、page_leave の media_start_count に数える(前の表示のプレイヤーの状態と、隠れている間に
+// 始まった再生は数えない)。
 assert.deepEqual(named(await events(youTubePage), 'page_leave').map(e => [e.leave_method, e.media_start_count]),
-  [['footer_gear', 1], ['close_button', 1]]);
+  [['footer_gear', 1], ['hidden', 0], ['close_button', 0]]);
 await youTubePage.close();
 
 // 15f) ほかのコードが先に iframe_api を読み込み、onYouTubeIframeAPIReady を自分のものにしていても、
