@@ -30,7 +30,8 @@
     window.dataLayer = window.dataLayer || [];
     function gtag(){dataLayer.push(arguments);}
     // 運営者の閲覧(ura を開いたブラウザ。server/src/lib/InternalTraffic.ts が Cookie を付ける)。
-    // GA のデータフィルタでレポートから除き、DebugView では見る。traffic_type はどのイベントよりも先に積む。
+    // GA のデベロッパー トラフィックのデータフィルタ(debug_mode)でレポートから除き、DebugView では見る。
+    // traffic_type はどのイベントよりも先に積む。
     var gearInternal = document.cookie.split(';').some(function (c) { return c.trim() === 'gear_internal=1'; });
     if (gearInternal) {
       gtag('set', { traffic_type: 'internal' });

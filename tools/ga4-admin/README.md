@@ -8,7 +8,8 @@ omote が送るパラメータのカスタム定義と、ウェブ ストリー�
 - 一覧が正。パラメータを足す・名前を変える PR は `definitions.mjs` も直す([`docs/ANALYTICS.md`](../../docs/ANALYTICS.md) の "Checking and rollout")。
 - プロパティは測定 ID(`kMeasurementID`)から探すので、プロパティ ID は要らない。
 - 一覧に無い定義は「一覧に無い」と出すだけで、アーカイブはしない。使わなくなった定義は画面でアーカイブする。
-- **データフィルタ**(内部トラフィック・デベロッパー トラフィック)は Admin API に無いので、画面で操作する。
+- **データフィルタ**は Admin API に無いので、画面で操作する。デベロッパー トラフィックを有効にし、内部トラフィックは無効にする
+  ([`docs/ANALYTICS.md`](../../docs/ANALYTICS.md) の "Events")。
 
 ## 1. 認証する
 
