@@ -2,7 +2,7 @@
 //
 // ura は前段のリバースプロキシで守られているので、ura に届くリクエストは運営者のものとみなせる。
 // ura のレスポンスで omote のドメインにも届く Cookie を付ける。omote ではシェル(index.hbs)の
-// inline script がこの Cookie を読み、gtag('set') で traffic_type: 'internal' と debug_mode: true を付ける。
+// inline script がこの Cookie を読み、gtag('set') で traffic_type: 'internal' を、gtag('config') で debug_mode: true を付ける。
 // GA 側のデータフィルタで、レポートからは除き、DebugView では見えるようにする。
 //
 // シェルを誰にでも同じ中身にするため、判定はサーバではなくブラウザでする。そのため HttpOnly は付けない。
