@@ -7,6 +7,7 @@ import { MomentStatus, MomentTier } from '../lib/protocol.js';
 
 type Moment = {
   timestamp: dayjs.Dayjs | undefined;
+  subjectMonthDay: string | null;
   title: string;
   author: string;
   text: string;
@@ -25,6 +26,8 @@ type MomentSummary = {
   iconID: string | undefined;
   status: MomentStatus;
 };
+
+type GearMomentSummary = MomentSummary & Pick<Moment, 'subjectMonthDay'>;
 
 // moment を引くときに、どこまで見せるか。
 // omote（公開側）から引くときは必ず 'published'、ura（編集側）は 'all'。
@@ -89,6 +92,24 @@ export function momentIconID(doc: fml.Document): string | undefined {
   return iconID;
 }
 
+const kSubjectMonthDayYear = 2000;
+const kSubjectMonthDayEpoch = Date.UTC(kSubjectMonthDayYear, 0, 1);
+const kSubjectMonthDayYearLength = Date.UTC(kSubjectMonthDayYear + 1, 0, 1) - kSubjectMonthDayEpoch;
+
+export const kSubjectMonthDayError = '題材の月日は月/日（例 8/15）で入力してください。';
+
+export function isSubjectMonthDay(value: unknown): value is string | null {
+  return value === null || (
+    typeof value === 'string' && dayjs(`${kSubjectMonthDayYear}-${value}`, 'YYYY-MM-DD', true).isValid()
+  );
+}
+
+// 2月29日も含め、作品の日時の年に依存しない位置を返す。
+export function subjectMonthDayYearFraction(value: string): number {
+  const [month, day] = value.split('-').map(Number);
+  return (Date.UTC(kSubjectMonthDayYear, month - 1, day) - kSubjectMonthDayEpoch) / kSubjectMonthDayYearLength;
+}
+
 const kMomentTimeFormat = 'YYYY/MM/DD HH:mm:ss';
 const kMomentPathFormat = '/YYYY/MM/DD/HH:mm:ss/';
 
@@ -112,5 +133,6 @@ export {
   Moment,
   MomentTier,
   MomentSummary,
+  GearMomentSummary,
   MomentVisibility,
 };

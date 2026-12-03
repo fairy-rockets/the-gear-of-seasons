@@ -439,17 +439,18 @@ img.emoji {
   outline-offset: 2px;
 }
 
-/* ↑ のサブメニュー。↑ と一緒に包んだ .upload-anchor を基準に、↑ の下に出す */
+/* 入力欄やボタンの下にメニューを重ねる。 */
+.editor-container .editor-wrapper .subject-month-day-anchor,
 .editor-container .editor-wrapper .upload-anchor {
   position: relative;
   display: flex;
   align-items: stretch;
 }
 
+.editor-container .editor-wrapper .subject-month-day-menu,
 .editor-container .editor-wrapper .upload-menu {
   position: absolute;
   top: 100%;
-  right: 0;
   z-index: 20;
   margin-top: 0.2em;
   padding: 0.4em;
@@ -463,6 +464,22 @@ img.emoji {
   border: 1px solid white;
 }
 
+.editor-container .editor-wrapper .subject-month-day-menu {
+  left: 0;
+  z-index: 9;
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.editor-container .editor-wrapper .subject-month-day-menu input {
+  min-width: 0;
+}
+
+.editor-container .editor-wrapper .upload-menu {
+  right: 0;
+}
+
+.editor-container .editor-wrapper .subject-month-day-menu[hidden],
 .editor-container .editor-wrapper .upload-menu[hidden] {
   display: none;
 }

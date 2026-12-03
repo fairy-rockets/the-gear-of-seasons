@@ -2,10 +2,14 @@ import AnnotationDrawer from './AnnotationDrawer';
 import Editor from './Editor';
 import Preview from './Preview';
 import Uploader from './Uploader';
+import initSubjectMonthDayPopover from './SubjectMonthDayPopover';
 
 function newEditor(): Editor {
   const title = document.getElementById('title') as HTMLInputElement;
   const date = document.getElementById('date') as HTMLInputElement;
+  const subjectMonthDay = document.getElementById('subject-month-day') as HTMLInputElement;
+  const menu = document.getElementById('subject-month-day-menu') as HTMLElement;
+  initSubjectMonthDayPopover(date, menu);
   const author = document.getElementById('author') as HTMLSelectElement;
   const status = document.getElementById('status') as HTMLSelectElement;
   const tier = document.getElementById('tier') as HTMLSelectElement;
@@ -14,7 +18,7 @@ function newEditor(): Editor {
   const intent = document.getElementById('intent') as HTMLTextAreaElement;
   const save = document.getElementById('save') as HTMLButtonElement;
   const del = document.getElementById('delete') as HTMLButtonElement;
-  return new Editor(title, date, author, status, tier, series, text, intent, save, del);
+  return new Editor(title, date, subjectMonthDay, author, status, tier, series, text, intent, save, del);
 }
 
 function newPreview(): Preview {

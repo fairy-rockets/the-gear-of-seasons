@@ -8,6 +8,7 @@ const kPreviewToastKey = 'preview';
 export default class Editor {
   private readonly title_: HTMLInputElement;
   private readonly date_: HTMLInputElement;
+  private readonly subjectMonthDay_: HTMLInputElement;
   private readonly author_: HTMLSelectElement;
   private readonly status_: HTMLSelectElement;
   private readonly tier_: HTMLSelectElement;
@@ -33,9 +34,10 @@ export default class Editor {
   executePreviewUpdater_: () => void;
   onSaveEventListener_: () => void;
   onDeleteEventListener_: () => void;
-  constructor(title: HTMLInputElement, date: HTMLInputElement, author: HTMLSelectElement, status: HTMLSelectElement, tier: HTMLSelectElement, series: HTMLInputElement, text: HTMLTextAreaElement, intent: HTMLTextAreaElement, save: HTMLButtonElement, del: HTMLButtonElement) {
+  constructor(title: HTMLInputElement, date: HTMLInputElement, subjectMonthDay: HTMLInputElement, author: HTMLSelectElement, status: HTMLSelectElement, tier: HTMLSelectElement, series: HTMLInputElement, text: HTMLTextAreaElement, intent: HTMLTextAreaElement, save: HTMLButtonElement, del: HTMLButtonElement) {
     this.title_ = title;
     this.date_ = date;
+    this.subjectMonthDay_ = subjectMonthDay;
     this.author_ = author;
     this.status_ = status;
     this.tier_ = tier;
@@ -45,7 +47,7 @@ export default class Editor {
     this.save_ = save;
     this.delete_ = del;
     this.originalDate_ = date.value;
-    this.fields_ = [title, date, author, status, tier, series, text, intent];
+    this.fields_ = [title, date, subjectMonthDay, author, status, tier, series, text, intent];
     this.savedValues_ = this.formValues_();
     this.guarding_ = false;
     this.onChangeEventListener_ = this.onChange_.bind(this);
@@ -64,6 +66,8 @@ export default class Editor {
     this.text_.addEventListener('input', this.onChangeEventListener_);
     this.title_.addEventListener('input', this.onChangeEventListener_);
     this.date_.addEventListener('input', this.onChangeEventListener_);
+    // 歯車での位置だけに使うので、本文プレビューの更新は不要。
+    this.subjectMonthDay_.addEventListener('input', () => this.updateUnsavedChanges());
     this.author_.addEventListener('change', this.onChangeEventListener_);
     this.status_.addEventListener('change', this.onChangeEventListener_);
     this.tier_.addEventListener('change', this.onChangeEventListener_);
@@ -148,10 +152,9 @@ export default class Editor {
     return { title: this.title_.value, body: this.text_.value };
   }
 
-  private makeMoment_(): protocol.Moment.Save.Request {
+  private momentFields_(): protocol.Moment.Preview.Request {
     return {
       title: this.title_.value,
-      originalDate: this.originalDate(),
       date: this.date_.value.length > 0 ? this.date_.value : null,
       author: this.author_.value,
       text: this.text_.value,
@@ -170,7 +173,11 @@ export default class Editor {
     }
     const submitted = this.formValues_();
     this.changeId_ = null;
-    const moment = this.makeMoment_();
+    const moment: protocol.Moment.Save.Request = {
+      ...this.momentFields_(),
+      originalDate: this.originalDate(),
+      subjectMonthDay: subjectMonthDayForRequest(this.subjectMonthDay_.value),
+    };
     let result: protocol.Moment.Save.Response;
     this.setBusy_(true);
     try {
@@ -256,7 +263,7 @@ export default class Editor {
 
   private async executePreviewUpdate_() {
     this.changeId_ = null;
-    const moment = this.makeMoment_();
+    const moment = this.momentFields_();
     let body: string;
     try {
       const r = await fetch('/preview', {
@@ -312,3 +319,13 @@ export default class Editor {
   }
 }
 
+
+function subjectMonthDayForRequest(value: string): string | null {
+  const input = value.trim();
+  if (input === '') {
+    return null;
+  }
+  const parts = /^(\d{1,2})\/(\d{1,2})$/.exec(input);
+  // 書式や暦の検証はサーバーが行う。不正な入力も送ってエラーを表示する。
+  return parts === null ? input : `${parts[1].padStart(2, '0')}-${parts[2].padStart(2, '0')}`;
+}

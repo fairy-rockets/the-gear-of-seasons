@@ -49,7 +49,7 @@ function annotation(entityID: string, values: Partial<EntityAnnotation> = {}): E
 function moment(t: string, text: string, values: Partial<Moment> = {}): Moment {
   return {
     timestamp: dayjs(t), title: 't', author: 'a', text, iconID: momentIconID(fml.parse(text)), status: 'published',
-    tier: 'normal', series: [], intent: null,
+    tier: 'normal', series: [], intent: null, subjectMonthDay: null,
     ...values,
   };
 }
@@ -568,7 +568,7 @@ describe("applyCurationPlan", () => {
   it("注釈を書いてから、moment ごとに今の値を読み、計画で変わる項目だけを差し替えて updateMoment（SAVE と同じ口）で書く", async () => {
     const moments = [
       // intent は計画に無いので、今の値のまま書く。
-      moment(kT1, `[image entity="${kA}"]`, { title: '海', series: ['夏'], intent: 'もとのねらい' }),
+      moment(kT1, `[image entity="${kA}"]`, { title: '海', series: ['夏'], intent: 'もとのねらい', subjectMonthDay: '08-15' }),
       moment(kT2, '', { status: 'draft' }),
       moment(kT3, ''),
     ];
@@ -596,19 +596,19 @@ moments:
     const date = (t: string) => formatMomentTime(dayjs(t));
     assert.deepStrictEqual(calls, [
       ['saveEntityAnnotation', annotation(kA, { alt: '海' })],
-      ['findMoment', dayjs(kT1).format(), 'all'],
+      ['findMoment', dayjs(kT1).format(), 'all', true],
       ['updateMoment', {
-        title: '海', originalDate: date(kT1), date: date(kT1), author: 'a', text: `[image entity="${kA}"]`, status: 'published',
+        title: '海', originalDate: date(kT1), date: date(kT1), subjectMonthDay: '08-15', author: 'a', text: `[image entity="${kA}"]`, status: 'published',
         tier: 'favorite', series: ['夏'], intent: 'もとのねらい',
       }],
-      ['findMoment', dayjs(kT2).format(), 'all'],
+      ['findMoment', dayjs(kT2).format(), 'all', true],
       ['updateMoment', {
-        title: 't', originalDate: date(kT2), date: date(kT2), author: 'a', text: '', status: 'draft',
+        title: 't', originalDate: date(kT2), date: date(kT2), subjectMonthDay: null, author: 'a', text: '', status: 'draft',
         tier: 'normal', series: ['冬'], intent: '冬のねらい',
       }],
-      ['findMoment', dayjs(kT3).format(), 'all'],
+      ['findMoment', dayjs(kT3).format(), 'all', true],
       ['updateMoment', {
-        title: 't', originalDate: date(kT3), date: date(kT3), author: 'a', text: '', status: 'published',
+        title: 't', originalDate: date(kT3), date: date(kT3), subjectMonthDay: null, author: 'a', text: '', status: 'published',
         tier: 'rough', series: [], intent: null,
       }],
     ]);

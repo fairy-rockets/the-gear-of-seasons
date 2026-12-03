@@ -21,6 +21,7 @@ export default class NewController {
         title: '',
         author: '',
         date: '',
+        subjectMonthDay: '',
         text: '',
         status: 'draft',
         tier: 'normal',

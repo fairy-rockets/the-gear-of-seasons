@@ -49,7 +49,7 @@ function annotation(entityID: string, values: Partial<EntityAnnotation> = {}): E
 function moment(t: string, text: string, values: Partial<Moment> = {}): Moment {
   return {
     timestamp: dayjs(t), title: '常夏の世界一周', author: '宵宮ナギ', text, iconID: kA, status: 'published',
-    tier: 'normal', series: [], intent: null,
+    tier: 'normal', series: [], intent: null, subjectMonthDay: null,
     ...values,
   };
 }

@@ -91,6 +91,7 @@ export namespace Moment {
       title: string;
       originalDate: string | null;
       date: string | null;
+      subjectMonthDay: string | null;
       author: string;
       text: string;
       status: MomentStatus;
@@ -106,10 +107,14 @@ export namespace Moment {
       body: string;
     };
   }
+  export namespace Preview {
+    export type Request = Omit<Save.Request, 'originalDate' | 'subjectMonthDay'>;
+  }
   export namespace Search {
     export type Response = {
       angle: number;
       date: string;
+      subjectMonthDay?: string;
       title: string;
       path: string;
       imageURL: string;

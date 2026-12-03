@@ -25,10 +25,11 @@ export default class PreviewController {
     return new PreviewController(shelf);
   }
   async handle(req: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
-    const raw = req.body as protocol.Moment.Save.Request;
+    const raw = req.body as protocol.Moment.Preview.Request;
     const now = dayjs();
     const moment: Moment = {
       timestamp: (raw.date !== null && raw.date.length > 0) ? parseMomentTime(raw.date) : undefined,
+      subjectMonthDay: null,
       title: raw.title,
       author: raw.author,
       text: raw.text,

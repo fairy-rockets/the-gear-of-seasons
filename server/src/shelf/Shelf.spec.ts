@@ -79,6 +79,13 @@ describe("Shelf のメソッド", () => {
     }
   });
 
+  it("更新用の読み込みでは Repo に行ロックを指定する", async () => {
+    const { repo, received } = stubRepo();
+    const timestamp = dayjs();
+    await new Shelf(repo).findMoment(timestamp, 'all', true);
+    assert.deepStrictEqual(received, [[timestamp, 'all', true]]);
+  });
+
   for (const [name, call] of Object.entries(kVisibilityAware)) {
     for (const v of ['published', 'all'] as MomentVisibility[]) {
       it(`${name}('${v}') は Repo にそのまま渡す`, async () => {
@@ -87,7 +94,7 @@ describe("Shelf のメソッド", () => {
         // moment を引く呼び出し（最初の1回）が v を受け取り、ほかの呼び出しは MomentVisibility を受け取らない。
         assert.strictEqual(received.length, kRepoCalls[name] ?? 1);
         const args = received[0];
-        assert.strictEqual(args[args.length - 1], v);
+        assert.deepStrictEqual(args.filter((a) => a === 'published' || a === 'all'), [v]);
         for (const rest of received.slice(1)) {
           assert.ok(!rest.some((a) => a === 'published' || a === 'all'), JSON.stringify(rest));
         }
@@ -175,6 +182,7 @@ describe("Shelf.updateMoment（SAVE）", () => {
     title: 't',
     originalDate: '2020/01/02 03:04:05',
     date: '2020/01/02 03:04:06',
+    subjectMonthDay: '02-29',
     author: 'a',
     text: `[image entity="${kA}"]`,
     status: 'published',
@@ -186,7 +194,7 @@ describe("Shelf.updateMoment（SAVE）", () => {
   function repoWithMoment(): FakeRepo {
     return new FakeRepo([kImageA], [{
       timestamp: kOld, title: 't', author: 'a', text: '', iconID: undefined, status: 'draft',
-      tier: 'favorite', series: ['癒し'], intent: null,
+      tier: 'favorite', series: ['癒し'], intent: null, subjectMonthDay: null,
     }]);
   }
 
@@ -195,6 +203,7 @@ describe("Shelf.updateMoment（SAVE）", () => {
     await new Shelf(repo as unknown as Repo).updateMoment(kReq);
     assert.deepStrictEqual(repo.saved, [['updateMoment', kOld.toISOString(), {
       timestamp: parseMomentTime('2020/01/02 03:04:06'),
+      subjectMonthDay: '02-29',
       title: 't',
       author: 'a',
       text: `[image entity="${kA}"]`,
@@ -374,7 +383,7 @@ describe("Shelf の外部の動画", () => {
   it("日時が空の SAVE は、外部の動画の時刻（配信開始・公開）を使う", async () => {
     const repo = new FakeRepo([kExternal], []);
     const m = await new Shelf(repo as unknown as Repo, []).updateMoment({
-      title: 't', originalDate: null, date: '', author: 'a', text: `[video entity="${kA}"]`,
+      title: 't', originalDate: null, date: '', subjectMonthDay: null, author: 'a', text: `[video entity="${kA}"]`,
       status: 'draft', tier: 'normal', series: [], intent: null,
     });
     assert.ok(m.timestamp!!.isSame(dayjs('2025-01-04T06:14:49Z')));
