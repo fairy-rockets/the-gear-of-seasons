@@ -9,8 +9,8 @@ Issue #6(スマホのレイアウト変更)で実際に効いた: 初回の実�
 
 ## 1. 開発環境を起こす
 
-開発マシン(rinn)で、本番から同期したデータの上に開発環境を起こす(手順はリポジトリ直下の
-`CLAUDE.md` の "Development environment")。
+開発マシン(rinn)で、本番から同期したデータの上に開発環境を起こす(手順は
+[`docs/DEVELOPMENT.md`](../../docs/DEVELOPMENT.md#development-environment) の "Development environment")。
 
 ```sh
 make sync-from-prod   # 初回、またはデータを新しくしたいとき
