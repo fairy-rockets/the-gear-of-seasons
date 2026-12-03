@@ -24,6 +24,8 @@ const empty = { methods: null, materials: null, subject: null, alt: null, descri
 const browser = await puppeteer.launch({ executablePath: '/usr/bin/chromium', headless: true,
   args: ['--no-sandbox', '--disable-dev-shm-usage'] });
 const page = await browser.newPage();
+let previewBody = media;
+const internalLoads = { '/fixture-video': 0, '/fixture-audio': 0 };
 let pending = null;
 let hold = false;
 let fail = false;
@@ -44,7 +46,14 @@ page.on('request', async request => {
   if (path === '/js/editor.js') {
     return request.respond({ contentType: 'application/javascript', body: bundle });
   }
-  if (path === '/preview') return request.respond({ body: media });
+  if (Object.hasOwn(internalLoads, path)) {
+    internalLoads[path]++;
+    return request.respond({ status: 404, headers: { 'Cache-Control': 'no-store' } });
+  }
+  if (path === '/preview') return request.respond({ body: previewBody });
+  if (path.endsWith('/1f436.png')) return request.respond({ status: 404 });
+  if (path.endsWith('/1f431.png')) return request.respond({ contentType: 'image/svg+xml',
+    body: '<svg xmlns="http://www.w3.org/2000/svg"/>' });
   if (path === '/annotations') return request.respond({ contentType: 'application/json',
     body: JSON.stringify({ entities: [{ entityID: id, type: 'image', annotation: annotationFixture, draftAvailable }] }) });
   if (path === '/annotation-draft') {
@@ -328,6 +337,48 @@ try {
   await page.click('.annotation-save'); await idle();
   assert.equal(await page.$eval('.annotation-generation', el => el.hidden), false, 'saving as unverified enables generation');
   console.log('ok: draft availability, context snapshot, busy rejection and retry, lock, merge and explicit save');
+
+  const frame = entity => `<iframe data-entity="${entity}" data-type="video" srcdoc="player"></iframe>`;
+  const other = 'f'.repeat(32);
+  const states = () => page.$$eval('#preview iframe', frames => frames.map(f => f.contentWindow.marker ?? null));
+  const render = async (label, frames) => {
+    previewBody = `<p class="revision" data-label="${label}">${label} 🐱</p>${frames}${media}`;
+    await input('#text', label);
+    await page.waitForFunction(label =>
+      document.querySelector('#preview .revision')?.dataset.label === label &&
+      [...document.querySelectorAll('#preview iframe')].every(f => f.contentDocument?.body?.textContent === 'player'),
+    {}, label);
+  };
+  const a = frame('a'.repeat(32));
+  const b = frame(other);
+  await render('初期', a + a + b);
+  await page.$$eval('#preview iframe', frames => frames.forEach((f, i) => { f.contentWindow.marker = i; }));
+  await render('前の文章を編集', a + a + b);
+  assert.deepEqual(await states(), [0, 1, 2]);
+  await render('ギャラリーとキャプション', `<div class="media-gallery"><div><figure>${b}<figcaption>B</figcaption></figure></div></div>${a}${a}`);
+  assert.deepEqual(await states(), [2, 0, 1]);
+  await render('元の並び', a + a + b);
+  assert.deepEqual(await states(), [0, 1, 2]);
+  await render('重複を減らす', a + b);
+  assert.deepEqual(await states(), [null, 2]);
+  await render('重複を増やす', a + a + b);
+  assert.deepEqual(await states(), [null, null, 2]);
+  assert.equal(await page.$$eval('#preview .annotation-mark', marks => marks.length), 4);
+  assert.equal(await page.$eval('#preview .revision img.emoji', emoji => emoji.alt), '🐱');
+  const internal = `<video preload="metadata" data-entity="${'c'.repeat(32)}" data-type="video">
+    <source type="video/webm" src="/fixture-video"></video>
+    <audio controls src="/fixture-audio" data-entity="${'d'.repeat(32)}" data-type="audio"></audio>`;
+  await render('内部メディアを追加', internal);
+  await page.waitForNetworkIdle();
+  assert.deepEqual(internalLoads, { '/fixture-video': 1, '/fixture-audio': 1 }, 'only displayed media load');
+  await render('内部メディアの前の文章を編集', internal);
+  await page.waitForNetworkIdle();
+  assert.deepEqual(internalLoads, { '/fixture-video': 1, '/fixture-audio': 1 }, 'editing keeps both media requests unchanged');
+  await render('絵文字画像の取得失敗 🐶', internal);
+  await page.waitForNetworkIdle();
+  assert.equal(await page.$eval('#preview .revision', p => p.textContent.includes('🐶')), true,
+    'failed emoji image falls back to Unicode text');
+  console.log('ok: preview iframe state across edits, moves, gallery/caption, duplicate counts, marks and emoji');
 
 } finally {
   await browser.close();
