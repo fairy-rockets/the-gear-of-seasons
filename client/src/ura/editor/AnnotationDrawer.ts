@@ -61,7 +61,7 @@ const kTypeLabels: Record<protocol.EntityType, string> = {
 const kMaxFindIDs = 256;
 
 // entity の id の形（サーバーと同じ、md5）。合わない id には印を付けず、読みにも行かない。
-const kEntityID = /^[0-9a-f]{32}$/;
+export const kEntityID = /^[0-9a-f]{32}$/;
 
 const kLoadToastKey = 'annotation-load';
 const kGeneratedFields: readonly (keyof protocol.Annotation.Draft.Values)[] = [
@@ -208,9 +208,9 @@ export default class AnnotationDrawer {
   }
 
   // プレビューを描き直すたびに呼ぶ。各メディアの直前に印を差し込み、まだ読んでいない注釈を読む。
-  decorate() {
+  decorate(preview: HTMLElement) {
     const unread = new Set<string>();
-    for (const media of Array.from(this.preview_.querySelectorAll<HTMLElement>('[data-entity]'))) {
+    for (const media of Array.from(preview.querySelectorAll<HTMLElement>('[data-entity]'))) {
       const id = media.dataset.entity!;
       if (!kEntityID.test(id)) {
         continue;
@@ -230,7 +230,7 @@ export default class AnnotationDrawer {
         unread.add(id);
       }
     }
-    this.refreshMarks_();
+    this.refreshMarks_(preview);
     if (unread.size > 0) {
       this.load_([...unread]);
     }
@@ -544,8 +544,8 @@ export default class AnnotationDrawer {
     this.status_.classList.toggle('annotation-status-dirty', dirty);
   }
 
-  private refreshMarks_() {
-    for (const mark of Array.from(this.preview_.querySelectorAll<HTMLElement>('.annotation-mark'))) {
+  private refreshMarks_(preview = this.preview_) {
+    for (const mark of Array.from(preview.querySelectorAll<HTMLElement>('.annotation-mark'))) {
       const id = mark.dataset.annotation!;
       const m = markOf(id === this.opening_ ? undefined : this.annotations_.get(id));
       mark.textContent = m.label;
