@@ -149,8 +149,9 @@ omote sends Google Analytics 4 events through `client/src/omote/Analytics.ts`, w
   filters are not in the Admin API and are set in the GA admin.
 - After a change reaches production, `tools/preview/analytics-prod.mjs` opens
   hexe.net with the operators' cookie and checks that what gtag.js sends to GA
-  (`/g/collect`) matches what omote pushed, event by event, and that nothing
-  else (enhanced measurement's `page_view`, `scroll` or `video_*`) is sent; see
-  `tools/preview/README.md`. It sends real events, marked as the operators'.
+  (`/g/collect`) matches what omote pushed, event by event; any other event
+  except outbound clicks and `user_engagement` fails it. It sends real events,
+  marked as the operators'; see `tools/preview/README.md`. The enhanced
+  measurement settings themselves are checked by `tools/ga4-admin`.
 - What only production can show (DebugView, reports) is listed in #120 as a
   human check.

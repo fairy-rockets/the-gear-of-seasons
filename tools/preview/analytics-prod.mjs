@@ -12,8 +12,8 @@ const kAudioMoment = '/2021/06/01/17:27:27/'; // 本文の音声(68 秒。8 倍�
 const kYouTubeMoment = '/2026/12/01/13:49:25/'; // YouTube の埋め込み(31 秒)
 // 隠してから閉じるまで待つ時間。gtag.js はイベントをまとめて送るので、短いと最後のイベントが送られる前に閉じる。
 const kFlushMs = 12000;
-// omote のイベントのほかに送られてよいもの(GA 自身が送る)。
-const kGAEvents = new Set(['click', 'user_engagement']);
+// omote のイベントのほかに送られてよいもの(GA 自身が送る): 拡張計測の離脱クリックと、user_engagement。
+const isGAEvent = s => (s.en === 'click' && s['ep.outbound'] === 'true') || s.en === 'user_engagement';
 
 const browser = await puppeteer.launch({ executablePath: '/usr/bin/chromium', headless: true,
   args: ['--no-sandbox', '--disable-dev-shm-usage', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
@@ -24,9 +24,14 @@ const settle = ms => new Promise(r => setTimeout(r, ms));
 let failures = 0;
 
 // /g/collect の 1 リクエストを、イベントごとのパラメータにする。URL のパラメータは共通で、本文の各行が 1 イベント。
+// 本文があるときは URL がイベントのパラメータを持たない形しか知らないので、それ以外は例外にする
+// (URL のパラメータで、本文の行に欠けたものを覆い隠さないため)。
 function decodeCollect(url, body) {
   const shared = Object.fromEntries(new URL(url).searchParams);
   const lines = body ? body.split('\r\n').filter(Boolean) : [''];
+  if (body && Object.keys(shared).some(k => k === 'en' || /^epn?\./.test(k))) {
+    throw new Error(`本文があるのに URL にイベントのパラメータがある: ${url}`);
+  }
   return lines.map(line => ({ ...shared, ...Object.fromEntries(new URLSearchParams(line)) }));
 }
 
@@ -41,7 +46,11 @@ async function openPage() {
   page.problems = [];
   page.on('request', request => {
     if (/\/g\/collect\?/.test(request.url())) {
-      page.sent.push(...decodeCollect(request.url(), request.postData() ?? ''));
+      try {
+        page.sent.push(...decodeCollect(request.url(), request.postData() ?? ''));
+      } catch (e) {
+        page.problems.push(e.message);
+      }
     }
   });
   page.on('pageerror', e => page.problems.push(`pageerror: ${e.message}`));
@@ -54,16 +63,19 @@ async function openPage() {
   return page;
 }
 
-// dataLayer のイベントを、そのとき gtag('set') で付いていた page_location とともに返す。
+// dataLayer のイベント(gtag('event') で積まれるのは omote のものだけ)を、そのとき gtag('set') で付いていた
+// page_location と page_title とともに返す。
 async function eventsAt(page) {
   return page.evaluate(() => {
     let at = null;
+    let title = null;
     const list = [];
     for (const args of (window.dataLayer ?? []).map(a => Array.from(a))) {
       if (args[0] === 'set' && args[1] && 'page_location' in args[1]) {
         at = args[1].page_location;
+        title = args[1].page_title;
       } else if (args[0] === 'event') {
-        list.push({ name: args[1], params: args[2] ?? {}, at });
+        list.push({ name: args[1], params: args[2] ?? {}, at, title });
       }
     }
     return list;
@@ -145,8 +157,9 @@ function compare(e, s) {
       problems.push(`ep.${k}=${s[`ep.${k}`]}(積んだのは ${v})`);
     }
   }
-  // page_view 以外は、直前に gtag('set') した page_location で送られる。
+  // page_view 以外は、直前に gtag('set') した page_location と page_title で送られる。
   if (e.at !== null && !('page_location' in e.params) && s.dl !== e.at) problems.push(`dl=${s.dl}(set したのは ${e.at})`);
+  if (e.title != null && !('page_title' in e.params) && s.dt !== e.title) problems.push(`dt=${s.dt}(set したのは ${e.title})`);
   return problems;
 }
 
@@ -184,7 +197,7 @@ function report(label, pushed, sent, pageProblems) {
   for (const s of pool.filter(p => !p.used)) {
     const params = Object.entries(s).filter(([k]) => /^(ep|epn)\./.test(k)).map(([k, v]) => `${k}=${v}`).join(' ');
     // omote と同じ名前のもの(拡張計測の page_view・scroll など)や、知らない名前のものは、二重に数えるおそれがある。
-    if (omoteNames.has(s.en) || !kGAEvents.has(s.en)) {
+    if (omoteNames.has(s.en) || !isGAEvent(s)) {
       fail(`積んでいないのに送られた: ${s.en} ${params}`);
     } else {
       console.log(`  ・GA 自身: ${s.en} ${params}`);
@@ -233,14 +246,14 @@ const kScenarios = {
   async shop() {
     const page = await openPage();
     await page.goto(`${kOrigin}/shop/`, { waitUntil: 'domcontentloaded' });
-    const kLink = '.content a[href^="http"]:not([href*="hexe.net"])';
-    await page.waitForSelector(kLink);
+    const linkSelector = '.content a[href^="http"]:not([href*="hexe.net"])';
+    await page.waitForSelector(linkSelector);
     await settle(1000);
-    const href = await page.$eval(kLink, a => {
+    const href = await page.$eval(linkSelector, a => {
       a.target = '_blank';
       return a.href;
     });
-    await page.click(kLink);
+    await page.click(linkSelector);
     await settle(1500);
     await finish(page, `お店(${href} を押す)`);
     if (!page.sent.some(s => s.en === 'click' && s['ep.outbound'] === 'true')) {
@@ -288,10 +301,13 @@ const kScenarios = {
 };
 
 const names = process.argv.slice(2).length > 0 ? process.argv.slice(2) : Object.keys(kScenarios);
+// 本物の GA に送り始める前に、シナリオ名を確かめる。
+const unknown = names.filter(name => !(name in kScenarios));
+if (unknown.length > 0) {
+  await browser.close();
+  throw new Error(`シナリオ ${unknown.join(' / ')} は無い(${Object.keys(kScenarios).join(' / ')})`);
+}
 for (const name of names) {
-  if (!(name in kScenarios)) {
-    throw new Error(`シナリオ ${name} は無い(${Object.keys(kScenarios).join(' / ')})`);
-  }
   try {
     await kScenarios[name]();
   } catch (e) {
