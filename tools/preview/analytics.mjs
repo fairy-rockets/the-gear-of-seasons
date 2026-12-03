@@ -503,7 +503,7 @@ async function findDisc(page) {
 }
 
 const named = (list, name) => list.filter(e => e.name === name);
-const shownPaths = list => named(list, 'view_item_list').flatMap(e => e.items.map(i => i.item_id));
+const impressedPaths = list => named(list, 'view_item_list').flatMap(e => e.items.map(i => i.item_id));
 
 const gear = await openPage({ random: kDial, touch: true });
 await gear.goto(`${kOrigin}/`, { waitUntil: 'domcontentloaded' });
@@ -514,10 +514,10 @@ await settle(1300);
 await setHidden(gear, true);
 let all = await events(gear);
 assert.deepEqual(named(all, 'view_item_list').map(e => [e.item_list_id, e.item_list_name]), [['the-gear-of-seasons', '季節の歯車']]);
-assert.deepEqual(shownPaths(all).sort(), ['k0', 'k1', 'k2', 'k11'].map(dialPath).sort());
+assert.deepEqual(impressedPaths(all).sort(), ['k0', 'k1', 'k2', 'k11'].map(dialPath).sort());
 let [leave] = named(all, 'gear_leave');
 assert.equal(leave.leave_method, 'hidden');
-assert.equal(leave.shown_count, 4);
+assert.equal(leave.impression_count, 4);
 assert.ok(leave.gear_ms >= 1000, JSON.stringify(leave));
 await setHidden(gear, false);
 let seen = all.length;
@@ -553,10 +553,10 @@ await settle(1300);
 await setHidden(gear, true);
 all = await events(gear);
 let fresh = all.slice(seen);
-const firstShown = shownPaths(all.slice(0, seen));
-const secondShown = shownPaths(fresh);
-assert.ok(secondShown.includes(dialPath('k6')), JSON.stringify(secondShown));
-assert.deepEqual(secondShown.filter(p => firstShown.includes(p)), [], '同じ訪問で二度送った');
+const firstImpressed = impressedPaths(all.slice(0, seen));
+const secondImpressed = impressedPaths(fresh);
+assert.ok(secondImpressed.includes(dialPath('k6')), JSON.stringify(secondImpressed));
+assert.deepEqual(secondImpressed.filter(p => firstImpressed.includes(p)), [], '同じ訪問で二度送った');
 [leave] = named(fresh, 'gear_leave');
 assert.equal(leave.leave_method, 'hidden');
 assert.equal(leave.rotate_wheel_deg, 210);
@@ -565,7 +565,7 @@ assert.equal(leave.rotate_pen_deg, 0);
 assert.ok(leave.rotate_touch_deg > 0, JSON.stringify(leave));
 assert.equal(leave.hover_count, 1);
 assert.ok(leave.hover_ms >= 500, JSON.stringify(leave));
-assert.equal(leave.shown_count, secondShown.length);
+assert.equal(leave.impression_count, secondImpressed.length);
 await setHidden(gear, false);
 seen = all.length;
 
@@ -586,7 +586,7 @@ assert.ok(leave.hover_ms >= 500, JSON.stringify(leave));
 const [select] = named(fresh, 'select_item');
 assert.deepEqual(select, { name: 'select_item', item_list_id: 'the-gear-of-seasons', item_list_name: '季節の歯車',
   items: [{ item_id: dialPath(disc.title), item_name: disc.title }], input: 'mouse' });
-assert.ok(shownPaths(all).includes(dialPath(disc.title)));
+assert.ok(impressedPaths(all).includes(dialPath(disc.title)));
 // 乗せてから開いたものは、moment_hover にしない。
 assert.equal(named(all, 'moment_hover').length, 1);
 seen = all.length;
@@ -601,7 +601,7 @@ all = await events(gear);
 fresh = all.slice(seen);
 [leave] = named(fresh, 'gear_leave');
 assert.equal(leave.leave_method, 'header');
-assert.ok(shownPaths(fresh).some(p => shownPaths(all.slice(0, seen)).includes(p)), JSON.stringify(shownPaths(fresh)));
+assert.ok(impressedPaths(fresh).some(p => impressedPaths(all.slice(0, seen)).includes(p)), JSON.stringify(impressedPaths(fresh)));
 seen = all.length;
 
 // 戻るで歯車に戻り、進むで離れる。
@@ -641,7 +641,7 @@ await waitPageViews(quick, 2);
 all = await events(quick);
 const [tapped] = named(all, 'select_item');
 assert.equal(tapped.input, 'touch');
-assert.deepEqual(shownPaths(all), [tapped.items[0].item_id]);
+assert.deepEqual(impressedPaths(all), [tapped.items[0].item_id]);
 assert.ok(all.findIndex(e => e.name === 'view_item_list') < all.findIndex(e => e.name === 'select_item'));
 await quick.close();
 
@@ -923,6 +923,10 @@ await mediaPage.evaluate(async () => {
 });
 await settle(1600);
 assert.deepEqual((await mediaEvents()).slice(mediaSeen), [], '離れたページのメディアは送らない');
+// page_leave の media_start_count は、その engagement で送った media_start の数。1 つ目の表示では音声・動画・倍速の動画
+// (14b〜14e)、2 つ目の表示では、隠れる前の engagement に音声だけが入る(続きを再生しても数え直さない)。
+assert.deepEqual(named(await events(mediaPage), 'page_leave').map(e => [e.leave_method, e.media_start_count]),
+  [['footer_gear', 3], ['hidden', 1], ['close_button', 0]]);
 await mediaPage.close();
 
 // 15) YouTube: IFrame API のプレイヤーの状態から、14 と同じく media_* を送る。
@@ -983,6 +987,9 @@ await setYouTubeTime(1, 90);
 await settle(1300);
 await setYouTubeState(1, kEnded);
 assert.deepEqual((await youTubeEvents()).slice(youTubeSeen), [], '離れたページの YouTube は送らない');
+// YouTube の media_start も、page_leave の media_start_count に数える(前の表示のプレイヤーの状態は数えない)。
+assert.deepEqual(named(await events(youTubePage), 'page_leave').map(e => [e.leave_method, e.media_start_count]),
+  [['footer_gear', 1], ['close_button', 1]]);
 await youTubePage.close();
 
 // 15f) ほかのコードが先に iframe_api を読み込み、onYouTubeIframeAPIReady を自分のものにしていても、
@@ -1158,7 +1165,7 @@ const visibleItemIDs = () => listPage.evaluate(() => {
   return { sure, edge };
 });
 // sent が、sure をすべて含み、sure と edge のほかを含まないこと。
-const assertShown = (sent, { sure, edge }, message) => {
+const assertImpressed = (sent, { sure, edge }, message) => {
   assert.ok(sure.every(id => sent.includes(id)) && sent.every(id => sure.includes(id) || edge.includes(id)),
     `${message}: ${JSON.stringify({ sent, sure, edge })}`);
 };
@@ -1183,7 +1190,7 @@ await setHidden(listPage, true);
 let lists = named(await events(listPage), 'view_item_list');
 assert.deepEqual(lists.map(e => [e.item_list_id, e.item_list_name]), [['pickup', 'えらんだ絵']]);
 const firstSent = listItems(lists);
-assertShown(firstSent, firstVisible, '前面に戻ってから 1 秒見たもの');
+assertImpressed(firstSent, firstVisible, '前面に戻ってから 1 秒見たもの');
 assert.equal(lists[0].items[0].item_name, kPickupItems.find(m => m.path === firstSent[0]).title);
 const pickupLeaves = named(await events(listPage), 'page_leave');
 assert.deepEqual(pickupLeaves.map(e => e.leave_method), ['hidden', 'hidden', 'hidden']);
@@ -1211,7 +1218,7 @@ assert.deepEqual(listFresh.filter(e => ['view_item_list', 'select_item', 'page_l
   ['view_item_list', 'select_item', 'page_leave', 'page_view']);
 const openedFirst = listItems(named(listFresh, 'view_item_list'));
 assert.ok(openedFirst.includes(kPickupItems[0].path) || firstSent.includes(kPickupItems[0].path), '開いたものは含める');
-assertShown(openedFirst.filter(id => id !== kPickupItems[0].path),
+assertImpressed(openedFirst.filter(id => id !== kPickupItems[0].path),
   { sure: bottomVisible.sure.filter(id => !firstSent.includes(id)), edge: bottomVisible.edge }, '下までスクロールして見たもの');
 const [selected] = named(listFresh, 'select_item');
 assert.deepEqual([selected.item_list_id, selected.item_list_name, selected.items[0].item_id, selected.input],

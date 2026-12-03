@@ -177,7 +177,7 @@ export type GearEngagementSummary = {
   hoverCount: number;
   hoverMs: number;
   // この engagement の view_item_list で送った moment の数(前の engagement で送ったものは含まない)。
-  shownCount: number;
+  impressionCount: number;
 };
 
 /** 歯車での過ごし方の要約。engagement ごと(歯車を離れたとき、タブが隠れたとき)に 1 件送る。 */
@@ -194,7 +194,7 @@ export function gearLeave(summary: GearEngagementSummary) {
     rotate_wheel_deg: deg(summary.rotationByInput.wheel),
     hover_count: summary.hoverCount,
     hover_ms: Math.round(summary.hoverMs),
-    shown_count: summary.shownCount,
+    impression_count: summary.impressionCount,
   });
 }
 
@@ -221,6 +221,9 @@ export type PageEngagementSummary = {
   pageMs: number;
   // この engagement の終わりまでに届いた、いちばん深いスクロールの位置(0〜100)。この表示の中で数える。
   maxPercentScrolled: number;
+  // この engagement で送った media_start の数。media_start のイベントから GA でも数えられるが、同じ
+  // engagement のほかの値(page_ms など)と並べて比べるために、要約にも入れる。
+  mediaStartCount: number;
 };
 
 /** ページでの過ごし方の要約。engagement ごと(ページを離れたとき、タブが隠れたとき)に 1 件送る。 */
@@ -229,6 +232,7 @@ export function pageLeave(summary: PageEngagementSummary) {
     leave_method: summary.leaveMethod,
     page_ms: Math.round(summary.pageMs),
     max_percent_scrolled: summary.maxPercentScrolled,
+    media_start_count: summary.mediaStartCount,
   });
 }
 

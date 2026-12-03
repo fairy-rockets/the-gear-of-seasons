@@ -22,8 +22,11 @@ export default class MediaPlaybackTracker {
   // 再生が始まったメディア(entity の id から)。始まる前のメディアの進み・終わりは送らない
   // (止めたまま位置を動かしただけのものは、再生していない)。
   private readonly playbacks_: Map<string, Playback>;
-  constructor() {
+  // media_start を送ったときに呼ぶ(Page が、いまの engagement の media_start_count に数える)。
+  private readonly mediaStartSent_: () => void;
+  constructor(mediaStartSent: () => void) {
     this.playbacks_ = new Map();
+    this.mediaStartSent_ = mediaStartSent;
   }
 
   /** 再生が始まった。そのメディアで初めてなら media_start を送る。 */
@@ -33,6 +36,7 @@ export default class MediaPlaybackTracker {
     }
     this.playbacks_.set(media.entity, { nextThresholdIndex: 0, completed: false });
     analytics.mediaStart(media);
+    this.mediaStartSent_();
   }
 
   /** 再生位置が、長さの fraction(0〜1)まで来た。越えた閾値の media_progress を、まとめて送る。 */
