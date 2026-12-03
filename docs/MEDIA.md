@@ -1,0 +1,26 @@
+# Media
+
+## External videos
+
+Long videos are kept outside the server (for now only on YouTube) and shown in moments as an embedded player. Such a video is an ordinary `video` entity with `location = 'external'` (every entity type in `server/src/shelf/Entity.ts` has `location`; `location === 'external'` narrows to `ExternalVideoEntity`, whose `externalRef` is the parsed `external_ref` column), so the body still uses `[video entity="…"]`, and the gear, OGP, the SAVE date fallback, annotations, the moment list counts and `export-curation` treat it like any other video.
+
+- The id is the md5 (32 hex digits) of `<platform>:<id>` (`youtube:<video ID>`), so every form of URL for the same video gives the same entity. `external_ref` holds `{"platform": "youtube", "id": "<video ID>"}`. Neither the page URL (`/entity/<id>` redirects to `https://www.youtube.com/watch?v=<video ID>`) nor the embed URL is stored; both are built per platform from `externalRef` (`server/src/lib/ExternalVideoRef.ts`). `mime_type` is NULL: it is the type of the original, which an external entity does not have.
+- The only stored file is the icon, made with `makeImageIcon` from the first of `snippet.thumbnails` `maxres` → `standard` → `high`. There is no original or medium.
+- `Shelf.insertExternalVideo` makes the entity from one YouTube Data API v3 `videos.list` call (`part=snippet,contentDetails,player,liveStreamingDetails`, `maxHeight=720`): the timestamp (see "Capture timestamps" below), `player.embedWidth`/`embedHeight` as width/height, and `contentDetails.duration` as duration. Videos that are missing or private (`items` is empty) or live or upcoming (`snippet.liveBroadcastContent` other than `none`) are rejected. If the entity already exists it is returned without asking YouTube. YouTube is asked only here and in `regenerate-cache`, never on SAVE or display.
+- The API key comes from the environment variable `YOUTUBE_API_KEY`. Without it the server still starts; only `/embed` (for videos not yet imported) and `regenerate-cache` of external entities fail (the other entities are still regenerated).
+- Matching an input URL is per platform (`server/src/lib/ExternalVideoURL.ts`; YouTube is the only one, with the URL → video ID extraction in `server/src/lib/youtube.ts`); `/embed` uses it to pick the platform. Reading `external_ref` from the database does not parse URLs: `Repo` dispatches on `platform` and validates the content per platform (`parseExternalVideoRef`; for YouTube, an 11-character video ID), and an unknown platform or invalid content fails to load with the entity id in the error. Fetching is per platform too (`ExternalVideoPlatform` in `server/src/shelf/ExternalVideo.ts`). Tests pass their own platforms to `Shelf` and use neither the network nor a key.
+- `MomentRenderer` renders an external `[video]` as an `<iframe class="embed external <platform>">` (styled through `embed external`, whatever the platform; src and title per platform, for YouTube `youtube-nocookie.com/embed/<video ID>?enablejsapi=1`, so omote can count plays through the IFrame API) with the same `data-entity`/`data-type` as `<video>`, an inline `aspect-ratio` from width/height and the embed width as `max-width`, so Shorts show portrait.
+
+## Capture timestamps
+
+Images use ImageMagick to read EXIF `DateTimeDigitized` (`CreateDate`), falling back to `DateTimeOriginal`. These timestamps are interpreted as server-local time; EXIF offset and subsecond tags are not used. The Docker image includes `imagemagick-heic` and `libheif-libde265` for HEIC reading and conversion.
+
+Videos use the existing ffprobe result: `com.apple.quicktime.creationdate`, `DateTimeOriginal`, then `date`, first from container tags and then from the video stream. The container's `creation_time`, then the video stream's `creation_time`, are fallbacks. Only complete `YYYY-MM-DDTHH:mm:ss` timestamps (also allowing a space instead of `T` and fractional seconds) are accepted. Explicit offsets and UTC are honored; timestamps without a zone use server-local time. Missing, invalid and zero epoch dates are ignored; filesystem timestamps are not used. Audio has no capture timestamp.
+
+Videos kept on YouTube use `liveStreamingDetails.actualStartTime` (when a live stream started), falling back to `snippet.publishedAt`; for a live stream archive `publishedAt` is later than the start.
+
+When SAVE has no date, it uses the first image or video in body order with a capture timestamp. If none has one, it uses the current time. An explicitly entered date takes precedence.
+
+## Image descriptions
+
+Images in omote and the ura preview use the entity annotation's `alt` text when it is nonblank, whether or not `human_verified` is true. Other images use `an image.`. Empty or whitespace-only descriptions do not mark an image as decorative. Video and audio annotations are not rendered as labels. The same alt text goes into `og:image:alt` and `twitter:image:alt` for a page's OGP image (the moment's icon, or the site image on the fixed pages); when the image has none, or the icon is a video or audio thumbnail, those use the title of the moment the image comes from instead (on the fixed pages, 「太陽と帽子とお月さま」, not the page's own title).
