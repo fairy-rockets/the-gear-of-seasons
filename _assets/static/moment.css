@@ -1,7 +1,8 @@
 /* 表の本文（.content-wrapper .content）と裏のプレビュー（#preview）で共通の本文スタイル。
    表と裏のどちらの main.css よりも後に読まれる。
    範囲を :is() でまとめると詳細度が #preview の側に揃って上がり、main.css に残した上書き（audio）に勝ってしまう。
-   ここではセレクタを並べ、それぞれの詳細度を保つ。
+   main.css から移した規則ではセレクタを並べ、それぞれの詳細度を保つ。
+   後半の :is() でまとめた規則は、これらの規則に勝たせるためのもの。
    表の範囲は .content ではなく .content-wrapper .content とする。裏はページ全体を .content で包んでいるため。 */
 
 .content-wrapper .content .embed:not(:last-child),
