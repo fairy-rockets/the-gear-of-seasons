@@ -22,9 +22,12 @@ Preserve established acronym spellings such as `URL`, `ID` and `HTML`, and the c
 
 ## Working in this repository
 
-- Build, test and run on the development machine **rinn**, inside the containers of `compose.dev.yml` (`make dev-shell`, `make dev-test`); the host has no node, ffmpeg or ImageMagick. Commands, running one spec file and the traps of the development environment are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+- Build, test and run on the development machine **rinn**, inside the containers of `compose.dev.yml` (`make dev-shell`, `make dev-test`), not with node, ffmpeg or ImageMagick on the host. Commands, running one spec file and the details of the development environment are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+- There is one development environment per machine: stop the main checkout's (`make dev-down`) before bringing one up in a worktree ([Development environment](docs/DEVELOPMENT.md#development-environment)).
+- `make sync-from-prod` overwrites the development database every time, including migrations and data added in development ([Development environment](docs/DEVELOPMENT.md#development-environment)).
 - omote is WebGL, so unit tests show nothing about how it looks: if you change how it looks, take a screenshot ([Screenshots](docs/DEVELOPMENT.md#screenshots)).
-- A change to measurements in omote follows the rules in [docs/ANALYTICS.md](docs/ANALYTICS.md).
+- Inside `Repo.transaction`, query through the repo passed to the callback; the outer repo runs outside the transaction ([Database](docs/ARCHITECTURE.md#database)).
+- A change to measurements in omote follows the rules in [docs/ANALYTICS.md](docs/ANALYTICS.md). Never call `player.destroy()` on a YouTube player: it removes the iframe ([Events](docs/ANALYTICS.md#events)).
 
 ## Documentation
 
