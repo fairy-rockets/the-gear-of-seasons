@@ -91,9 +91,9 @@ adding or changing a measurement.
   lifetime and dropped at its end, not reset: `GearEngagement`,
   `PageEngagement`, `ScrollDepthTracker`, `MediaPlaybackTracker`,
   `ItemListTracker`. It is not kept in `World`.
-- Two pieces of state live elsewhere: the moments already sent in a visit to
+- Some state lives elsewhere, for example the moments already sent in a visit to
   the gear (`Index.impressedMomentPaths_`, emptied when the gear becomes the
-  top again), and the previous page's URL for `page_referrer` (`lastLocation`
+  top again) and the previous page's URL for `page_referrer` (`lastLocation`
   in `Analytics.ts`).
 
 ## Checking and rollout
