@@ -18,10 +18,13 @@ export default class Texture {
   }
 
   onLoad_() {
+    const image = this.image_;
+    if (image === null) return;
+
     const gl = this.gl_;
     this.tex_ = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, this.tex_);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.image_!);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -54,6 +57,10 @@ export default class Texture {
     const gl = this.gl_;
     gl.deleteTexture(this.tex_);
     this.tex_ = null;
-    this.image_ = null;
+    if (this.image_ !== null) {
+      this.image_.onload = null;
+      this.image_.removeAttribute('src');
+      this.image_ = null;
+    }
   }
 }
