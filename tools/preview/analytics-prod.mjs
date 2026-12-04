@@ -10,6 +10,9 @@ const kOrigin = 'https://hexe.net';
 const kVideoMoment = '/2023/03/26/14:25:55/'; // 本文の動画(1.92 秒の loop)
 const kAudioMoment = '/2021/06/01/17:27:27/'; // 本文の音声(68 秒。8 倍速で最後まで再生する)
 const kYouTubeMoment = '/2026/12/01/13:49:25/'; // YouTube の埋め込み(31 秒)
+const kOutboundMoment = '/2024/11/14/13:18:23/'; // 本文に外のサイトへのリンクがある
+// 外のサイトから来たことにする参照元(このブラウザで Referer として送るだけで、そのサイトには何も送らない)。
+const kExternalReferrer = 'https://example.com/';
 // 隠してから閉じるまで待つ時間。gtag.js はイベントをまとめて送るので、短いと最後のイベントが送られる前に閉じる。
 const kFlushMs = 12000;
 // omote のイベントのほかに送られてよいもの(GA 自身が送る): 拡張計測の離脱クリックと、user_engagement。
@@ -22,6 +25,15 @@ const kUserAgent = (await browser.userAgent()).replace('HeadlessChrome', 'Chrome
 
 const settle = ms => new Promise(r => setTimeout(r, ms));
 let failures = 0;
+
+// シナリオごとの、突き合わせのほかの確かめ。
+function expect(ok, message) {
+  if (!ok) {
+    failures++;
+    console.log(`  ✗ ${message}`);
+  }
+}
+const sentNamed = (page, name) => page.sent.filter(s => s.en === name);
 
 // /g/collect の 1 リクエストを、イベントごとのパラメータにする。URL のパラメータは共通で、本文の各行が 1 イベント。
 // 本文があるときは URL がイベントのパラメータを持たない形しか知らないので、それ以外は例外にする
@@ -206,6 +218,25 @@ function report(label, pushed, sent, pageProblems) {
   for (const p of pageProblems) fail(p);
 }
 
+// 本文の中で最初の、外のサイトへのリンクを押す(新しいタブで開かせ、このページは残す)。押したリンクを返す。
+async function clickOutbound(page) {
+  const linkSelector = '.content a[href^="http"]:not([href*="hexe.net"])';
+  await page.waitForSelector(linkSelector);
+  await settle(1000);
+  const href = await page.$eval(linkSelector, a => {
+    a.target = '_blank';
+    return a.href;
+  });
+  await page.click(linkSelector);
+  await settle(1500);
+  return href;
+}
+
+function expectOutboundClick(page, href) {
+  expect(page.sent.some(s => s.en === 'click' && s['ep.outbound'] === 'true' && s['ep.link_url'] === href),
+    `離脱クリックの click(outbound=true、${href})が送られていない`);
+}
+
 const kScenarios = {
   // 歯車: UTM 付きの landing → 乗せて離す → 乗せて開く → 最後までスクロール → 戻る → 見出しから About us → 隠す
   async gear() {
@@ -242,24 +273,65 @@ const kScenarios = {
     await settle(1000);
     await finish(page, 'えらんだ絵');
   },
-  // お店: 外のサイトへのリンクを押す(拡張計測の離脱クリックが click を送る)。新しいタブで開かせ、このページは残す。
+  // お店・About us・moment の本文: 外のサイトへのリンクを押す(拡張計測の離脱クリックが click を送る)。
   async shop() {
     const page = await openPage();
     await page.goto(`${kOrigin}/shop/`, { waitUntil: 'domcontentloaded' });
-    const linkSelector = '.content a[href^="http"]:not([href*="hexe.net"])';
-    await page.waitForSelector(linkSelector);
-    await settle(1000);
-    const href = await page.$eval(linkSelector, a => {
-      a.target = '_blank';
-      return a.href;
-    });
-    await page.click(linkSelector);
-    await settle(1500);
+    const href = await clickOutbound(page);
     await finish(page, `お店(${href} を押す)`);
-    if (!page.sent.some(s => s.en === 'click' && s['ep.outbound'] === 'true')) {
-      failures++;
-      console.log('  ✗ 離脱クリックの click(outbound=true)が送られていない');
-    }
+    expectOutboundClick(page, href);
+  },
+  async aboutUs() {
+    const page = await openPage();
+    await page.goto(`${kOrigin}/about-us/`, { waitUntil: 'domcontentloaded' });
+    const href = await clickOutbound(page);
+    await finish(page, `About us(${href} を押す)`);
+    expectOutboundClick(page, href);
+  },
+  async momentLink() {
+    const page = await openPage();
+    await page.goto(`${kOrigin}${kOutboundMoment}`, { waitUntil: 'domcontentloaded' });
+    const href = await clickOutbound(page);
+    await finish(page, `moment の本文 ${kOutboundMoment}(${href} を押す)`);
+    expectOutboundClick(page, href);
+  },
+  // 外のサイトから開いた landing の page_view は、参照元をそのサイトにする。
+  async referrer() {
+    const page = await openPage();
+    await page.goto(`${kOrigin}/about-us/`, { waitUntil: 'domcontentloaded', referer: kExternalReferrer });
+    await waitEvent(page, 'page_view');
+    await settle(1000);
+    await finish(page, `外のサイト(${kExternalReferrer})から About us`);
+    const [view] = sentNamed(page, 'page_view');
+    expect(view?.dr === kExternalReferrer, `landing の page_view の dr が ${view?.dr}`);
+  },
+  // 歯車を開いたままタブを隠す: その engagement の view_item_list と gear_leave(hidden)。
+  async gearHidden() {
+    const page = await openPage();
+    await page.goto(`${kOrigin}/`, { waitUntil: 'domcontentloaded' });
+    await waitEvent(page, 'gear_ready');
+    await settle(2500);
+    await finish(page, '歯車を隠す');
+    expect(sentNamed(page, 'gear_leave').some(s => s['ep.leave_method'] === 'hidden'), 'gear_leave(hidden)が送られていない');
+  },
+  // サイトの中のリンク: 歯車 → 見出しのお店 → 本文のえらんだ絵 → 本文の歯車にもどる。歯車は作り直さない。
+  async links() {
+    const page = await openPage();
+    await page.goto(`${kOrigin}/`, { waitUntil: 'domcontentloaded' });
+    await waitEvent(page, 'gear_ready');
+    await settle(1500);
+    await page.click('#shop-link');
+    await page.waitForSelector('.content a[href="/pickup/"]');
+    await settle(1500);
+    await page.click('.content a[href="/pickup/"]');
+    await page.waitForSelector('.content a[href="/"]');
+    await settle(1500);
+    await page.click('.content a[href="/"]');
+    await settle(2000);
+    await finish(page, 'リンクでたどる(歯車 → お店 → えらんだ絵 → 歯車)');
+    const vias = sentNamed(page, 'page_view').map(s => s['ep.nav_via']);
+    expect(JSON.stringify(vias) === JSON.stringify(['landing', 'header', 'link', 'link']), `page_view の nav_via が ${vias.join(' → ')}`);
+    expect(sentNamed(page, 'gear_ready').length === 1, `gear_ready が ${sentNamed(page, 'gear_ready').length} 回`);
   },
   async video() {
     const page = await openPage();
@@ -297,6 +369,42 @@ const kScenarios = {
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await waitEvent(page, 'media_complete', 90000);
     await finish(page, `YouTube ${kYouTubeMoment}`);
+  },
+  // YouTube: 再生 → 止める → 続きから最後まで → 閉じて歯車へ → 戻るで戻ってもう一度再生する。
+  // media_* は見せるたびに 1 回ずつ(止めて続けても送り直さない)。
+  async youtubeReplay() {
+    const page = await openPage();
+    await page.goto(`${kOrigin}${kYouTubeMoment}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.content iframe.youtube');
+    await settle(4000);
+    const clickPlayer = async () => {
+      const box = await (await page.$('.content iframe.youtube')).boundingBox();
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    };
+    await clickPlayer();
+    await waitEvent(page, 'media_start');
+    await settle(5000);
+    await clickPlayer(); // 止める
+    await settle(3000);
+    await clickPlayer(); // 続きから
+    await waitEvent(page, 'media_complete', 90000);
+    await page.click('.close-button');
+    await waitEvent(page, 'gear_ready');
+    // 歯車の絵を読み終える前に離れると、Texture.ts の onLoad_ が例外を投げる(#141)ので、読み終えるまで待つ。
+    await page.waitForNetworkIdle({ idleTime: 1000, timeout: 60000 });
+    await page.goBack();
+    await page.waitForSelector('.content iframe.youtube');
+    await settle(4000);
+    await clickPlayer();
+    await page.waitForFunction(() => dataLayer.filter(a => a[0] === 'event' && a[1] === 'media_start').length >= 2, { timeout: 30000 });
+    await settle(1000);
+    // 隠した後に media_progress が積まれないよう、止めてから隠す。
+    await clickPlayer();
+    await settle(1000);
+    await finish(page, `YouTube を止めて続け、戻ってもう一度 ${kYouTubeMoment}`);
+    expect(sentNamed(page, 'media_start').length === 2, `media_start が ${sentNamed(page, 'media_start').length} 回`);
+    expect(sentNamed(page, 'media_complete').length === 1, `media_complete が ${sentNamed(page, 'media_complete').length} 回`);
+    expect(sentNamed(page, 'media_start').every(s => s['ep.platform'] === 'youtube'), 'media_start の platform が youtube でない');
   },
 };
 
