@@ -107,8 +107,17 @@ docker run --rm -v "$PWD:/app:ro" gears-shot node /app/tools/preview/analytics-p
 docker run --rm -v "$PWD:/app:ro" gears-shot node /app/tools/preview/analytics-prod.mjs shop youtube # 選んだシナリオだけ
 ```
 
-- シナリオは `gear`(歯車)・`pickup`(えらんだ絵)・`shop`(外のリンク)・`video`・`audio`・`youtube`。
-  動画・音声・YouTube は本番の moment を使うので、消えたり中身が変わったりしたら、スクリプトの先頭の定数を差し替える。
-- 食い違いがあれば `✗` を出し、1 で終わる。
+- シナリオ:
+  - `gear`: 歯車(UTM 付きの landing、乗せる、開く、戻る、見出し)
+  - `gearHidden`: 歯車を開いたまま隠す(`view_item_list` と `gear_leave` の `hidden`)
+  - `links`: サイトの中のリンク(歯車 → お店 → えらんだ絵 → 歯車)。`nav_via` と、`gear_ready` が 1 回だけか
+  - `referrer`: 外のサイトから開いた landing の `page_referrer`
+  - `pickup`: えらんだ絵
+  - `shop`・`aboutUs`・`momentLink`: お店・About us・moment の本文の、外のサイトへのリンク(離脱クリックの `click`)
+  - `video`・`audio`・`youtube`: 本文の動画・音声・YouTube を最後まで再生する
+  - `youtubeReplay`: YouTube を止めて続け、閉じて戻ってもう一度再生する(`media_start` は見せるたびに 1 回)
+- 本文の動画・音声・YouTube・外のサイトへのリンクは本番の moment を使うので、消えたり中身が変わったりしたら、スクリプトの先頭の定数を差し替える。
+- 食い違いや、シナリオごとの確かめに合わないところがあれば `✗` を出し、1 で終わる。
+- タブを閉じる場合は確かめられない。ヘッドレスの Chromium は、ページを離れるときに `visibilitychange` を出さない。
 - 隠す(`visibilitychange`)ことでページの最後のイベントを出させ、gtag.js がまとめて送るのを 12 秒待つ。
 - User-Agent から `HeadlessChrome` を外している。名乗ったままだと、GA4 はボットとして捨て、DebugView にも出ない。
