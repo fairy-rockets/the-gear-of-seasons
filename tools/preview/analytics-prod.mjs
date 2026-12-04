@@ -312,7 +312,12 @@ const kScenarios = {
     await waitEvent(page, 'gear_ready');
     await settle(2500);
     await finish(page, '歯車を隠す');
-    expect(sentNamed(page, 'gear_leave').some(s => s['ep.leave_method'] === 'hidden'), 'gear_leave(hidden)が送られていない');
+    const [leave] = sentNamed(page, 'gear_leave').filter(s => s['ep.leave_method'] === 'hidden');
+    expect(leave !== undefined, 'gear_leave(hidden)が送られていない');
+    // 見せた moment が 0 件だと view_item_list は積まれないので、突き合わせだけでは数え方が壊れても通る。
+    const items = sentNamed(page, 'view_item_list').reduce((n, s) => n + Object.keys(s).filter(k => /^pr\d+$/.test(k)).length, 0);
+    expect(items > 0 && String(items) === leave?.['epn.impression_count'],
+      `view_item_list の items が ${items} 件(gear_leave の impression_count は ${leave?.['epn.impression_count']})`);
   },
   // サイトの中のリンク: 歯車 → 見出しのお店 → 本文のえらんだ絵 → 本文の歯車にもどる。歯車は作り直さない。
   async links() {
@@ -324,7 +329,8 @@ const kScenarios = {
     await page.waitForSelector('.content a[href="/pickup/"]');
     await settle(1500);
     await page.click('.content a[href="/pickup/"]');
-    await page.waitForSelector('.content a[href="/"]');
+    // お店の本文にも「歯車にもどる」があるので、えらんだ絵の本文が来てから押す。
+    await page.waitForSelector('.content [data-item-list-id="pickup"]');
     await settle(1500);
     await page.click('.content a[href="/"]');
     await settle(2000);
@@ -404,7 +410,11 @@ const kScenarios = {
     await finish(page, `YouTube を止めて続け、戻ってもう一度 ${kYouTubeMoment}`);
     expect(sentNamed(page, 'media_start').length === 2, `media_start が ${sentNamed(page, 'media_start').length} 回`);
     expect(sentNamed(page, 'media_complete').length === 1, `media_complete が ${sentNamed(page, 'media_complete').length} 回`);
-    expect(sentNamed(page, 'media_start').every(s => s['ep.platform'] === 'youtube'), 'media_start の platform が youtube でない');
+    // 止めて続けても送り直さない(2 回目の表示は、25% に届く前に止める)。
+    const percents = sentNamed(page, 'media_progress').map(s => s['epn.media_percent']);
+    expect(JSON.stringify(percents) === JSON.stringify(['25', '50', '75']), `media_progress が ${percents.join(' / ')}`);
+    const media = page.sent.filter(s => s.en.startsWith('media_'));
+    expect(media.every(s => s['ep.platform'] === 'youtube'), 'media_* の platform が youtube でない');
   },
 };
 
